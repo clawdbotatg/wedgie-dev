@@ -137,7 +137,7 @@ export function pqsafe(main: HTMLElement) {
     if (keyless.length) h += `<p><b>2. The key.</b> Your wedgie makes it and asks first.</p><p>${keyless.map((w) => btn(w, "Make the key on", "key")).join(" ")}</p>`;
     if (saved) {
       const c = CHAINS[saved.chain];
-      h += `<p class="fine pq-hex">Key from wedgie ${esc(saved.wedgie)}: ${esc(saved.pk)} · <a href="#" data-act="forget">forget it</a></p>
+      h += `<p class="fine pq-hex">Key from wedgie ${esc(saved.wedgie)}: ${esc(saved.pk)}</p>
         <p>${Object.entries(CHAINS).map(([id, x]) => `<button class="btn btn-sm${+id === saved!.chain ? " btn-green" : ""}" data-act="chain" data-chain="${id}"${off}>${x.name}</button>`).join(" ")}</p>`;
       if (!safe || safe.chain !== saved.chain) h += `<p class="fine">Looking on ${c.name}…</p>`;
       else {
@@ -157,8 +157,7 @@ export function pqsafe(main: HTMLElement) {
     $("ps-body").querySelectorAll<HTMLElement>("[data-act]").forEach((b) => b.onclick = (e) => {
       e.preventDefault();
       const act = b.dataset.act!, w = ws.find((x) => x.key === +(b.dataset.k || -1));
-      if (act === "forget") { saved = null; safe = null; last = ""; keep(); say(""); paint(); }
-      else if (act === "chain") { saved!.chain = +b.dataset.chain!; safe = null; keep(); paint(); refresh(); }
+      if (act === "chain") { saved!.chain = +b.dataset.chain!; safe = null; keep(); paint(); refresh(); }
       else if (act === "look") refresh();
       else if (act === "install" && w) job(() => install(w));
       else if (act === "key" && w) job(() => makeKey(w));
