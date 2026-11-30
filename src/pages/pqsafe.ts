@@ -138,7 +138,7 @@ export function pqsafe(main: HTMLElement) {
     if (saved) {
       const c = CHAINS[saved.chain];
       h += `<p class="fine pq-hex">Key from wedgie ${esc(saved.wedgie)}: ${esc(saved.pk)}</p>
-        <p>${Object.entries(CHAINS).map(([id, x]) => `<button class="btn btn-sm${+id === saved!.chain ? " btn-green" : ""}" data-act="chain" data-chain="${id}"${off}>${x.name}</button>`).join(" ")}</p>`;
+        <p>${Object.entries(CHAINS).map(([id, x]) => `<button class="btn btn-sm${+id === saved!.chain ? " btn-grey" : ""}" data-act="chain" data-chain="${id}"${off}>${x.name}</button>`).join(" ")}</p>`;
       if (!safe || safe.chain !== saved.chain) h += `<p class="fine">Looking on ${c.name}…</p>`;
       else {
         const link = address(safe.addr, { link: c.scan, long: true, chain: saved.chain });
