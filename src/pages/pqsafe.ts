@@ -4,6 +4,7 @@
 // transaction hash itself, shows what it signs, and signs on a green press. A browser wallet pays the gas.
 import * as W from "../serial/wedgies";
 import * as E from "../safe/eth";
+import { address } from "../safe/address";
 import { firmwareManifest, installCore, takeOver, useApp } from "../serial/install";
 
 /** SlhSafeFactory (wedgie-pq contracts/src), the same address on both chains. */
@@ -140,10 +141,10 @@ export function pqsafe(main: HTMLElement) {
         <p>${Object.entries(CHAINS).map(([id, x]) => `<button class="btn btn-sm${+id === saved!.chain ? " btn-green" : ""}" data-act="chain" data-chain="${id}"${off}>${x.name}</button>`).join(" ")}</p>`;
       if (!safe || safe.chain !== saved.chain) h += `<p class="fine">Looking on ${c.name}…</p>`;
       else {
-        const link = `<a class="pq-hex" href="${c.scan}/address/${safe.addr}" target="_blank" rel="noopener">${safe.addr}</a>`;
+        const link = address(safe.addr, { link: c.scan, long: true, chain: saved.chain });
         if (!safe.made) h += `<p><b>3. The Safe.</b> It will be at ${link}. One transaction makes it and its owner contract.</p><p><button class="btn btn-green" data-act="make"${off}>Make the Safe on ${c.name}</button></p>`;
         else {
-          h += `<p><b>Your Safe:</b> ${link}<br><b>${E.fmt(safe.balance, 18)} ETH</b> · owner contract <a class="pq-hex" href="${c.scan}/address/${safe.owner}" target="_blank" rel="noopener">${short(safe.owner)}</a> · <a href="#" data-act="look">refresh</a></p>
+          h += `<p><b>Your Safe:</b> ${link}<br><b>${E.fmt(safe.balance, 18)} ETH</b> · owner contract ${address(safe.owner, { link: c.scan, size: "sm", chain: saved.chain })} · <a href="#" data-act="look">refresh</a></p>
             <p><b>4. Put ETH in.</b> Send to the address above from anywhere, or: <button class="btn btn-sm" data-act="fund"${off}>Put 0.0005 ETH in</button></p>
             <p><b>5. Send.</b></p>
             <p><input id="ps-to" placeholder="to 0x…" size="44" value="${esc((document.getElementById("ps-to") as HTMLInputElement | null)?.value || "")}"> <input id="ps-amt" placeholder="ETH" size="10" value="${esc((document.getElementById("ps-amt") as HTMLInputElement | null)?.value || "")}"></p>
@@ -253,7 +254,7 @@ export function pqsafe(main: HTMLElement) {
     // a contract owner's signature: the owner, where its bytes start (65), type 0, then the bytes
     const sigs = E.hex(E.cat(E.aword(s.owner), E.word(65), new Uint8Array([0]), E.word(sig.length), sig));
     const sent = await send(s.chain, s.addr, E.execData(tx, sigs), 0n, say);
-    last = `Sent ${esc(amt)} ETH to ${esc(short(E.checksum(to)))}: <a href="${c.scan}/tx/${sent}" target="_blank" rel="noopener">the transaction</a>`;
+    last = `Sent ${esc(amt)} ETH to ${address(to, { link: c.scan, size: "sm" })}: <a href="${c.scan}/tx/${sent}" target="_blank" rel="noopener">the transaction</a>`;
     say("<b>Sent, with a post-quantum signature.</b>");
   }
 
