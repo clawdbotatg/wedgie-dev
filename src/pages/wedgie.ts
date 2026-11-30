@@ -82,7 +82,7 @@ time.sleep(2)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`;
 // apps with their own page on wedgie.dev: a button to it on the app's card once it's on the wedgie
-const PAGES: Record<string, { href: string; label: string }> = { safe: { href: "/safe", label: "Manage Safes" } };
+const PAGES: Record<string, { href: string; label: string }> = { safe: { href: "/safe", label: "Manage Safes" }, pqsafe: { href: "/pqsafe", label: "Use the PQ Safe" } };
 /** How long the last question took to show: the site's part, then the wedgie's (0.3.11+ reports it). */
 const askTime = () => lastAsk ? ` <span class="fine">Question on its screen in ${lastAsk.wedgie != null ? `${lastAsk.site + lastAsk.wedgie} ms (site ${lastAsk.site}, wedgie ${lastAsk.wedgie})` : `${lastAsk.site} ms + the wedgie's part`}.</span>` : "";
 
