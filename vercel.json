@@ -28,7 +28,7 @@
       ]
     },
     {
-      "source": "/pqsafe",
+      "source": "/pqsafe(.*)",
       "headers": [
         {
           "key": "Cross-Origin-Opener-Policy",
@@ -274,6 +274,14 @@
     {
       "source": "/safe/:id",
       "destination": "/index.html"
+    },
+    {
+      "source": "/pqsafe/:id",
+      "destination": "/pqsafe.html"
+    },
+    {
+      "source": "/pqsafe/:id/:sub",
+      "destination": "/pqsafe.html"
     },
     {
       "source": "/safe/:id/:sub",
