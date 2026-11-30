@@ -4,7 +4,7 @@
 // transaction hash itself, shows what it signs, and signs on a green press. A browser wallet pays the gas.
 import * as W from "../serial/wedgies";
 import * as E from "../safe/eth";
-import { firmwareManifest, takeOver, useApp } from "../serial/install";
+import { firmwareManifest, installCore, takeOver, useApp } from "../serial/install";
 
 /** SlhSafeFactory (wedgie-pq contracts/src), the same address on both chains. */
 const FACTORY = "0xc7bdA0EF354ff3F547c0DFa15Cd56cfdD6746f62";
@@ -180,6 +180,19 @@ export function pqsafe(main: HTMLElement) {
     say("Getting PQ Safe Signer.");
     const m = await firmwareManifest(), cart = m.carts.find((c) => c.mod === APP);
     if (!cart) throw new Error("PQ Safe Signer isn't on wedgie.dev's shelf yet");
+    // old firmware first: its own green press. A signed update also takes off the red border full control left.
+    if (!fork && w.version !== m.version) {
+      const res = await W.withRepl(w, async (r) => {
+        const res = await installCore(r, (p, what) => say(`Updating the firmware to ${esc(m.version)} first: ${Math.round(p * 100)}%${what ? " · " + esc(what) : ""}. <b>Press green on the wedgie if it asks.</b>`));
+        if (!res.restarted && !res.untouched) await r.leave();
+        return res;
+      });
+      if (!res.untouched) {
+        say("Firmware updated. The wedgie is restarting.");
+        for (let i = 0; i < 90 && w.version !== m.version; i++) { if (i % 10 === 5) W.reidentify(w); await sleep(1000); }
+        if (w.version !== m.version) throw new Error("the wedgie didn't come back. Unplug it, plug it back in, tap Install again");
+      }
+    }
     // the local test rig's shelf isn't signed: there, and only there, it goes on through full control
     if (fork) await W.withRepl(w, async (r) => { await takeOver(r, () => {}, "Install PQ Safe Signer"); try { await useApp(r, cart, () => {}, { launcher: false, manifest: m }); } finally { await r.leave({ reset: true }); } });
     else await W.withRepl(w, (r) => useApp(r, cart, (p, what) => say(`Installing PQ Safe Signer: ${Math.round(p * 100)}%${what ? " · " + esc(what) : ""}. <b>Press green on the wedgie if it asks.</b>`), { manifest: m }));
