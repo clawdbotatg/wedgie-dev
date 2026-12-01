@@ -7,6 +7,9 @@
 #
 # Its questions are black, not white, so they can't be taken for Safe Signer's.
 # It works out the Safe transaction hash itself from the fields it is sent, and shows those fields.
+# It warns, it never refuses (Austin, 11-30). A plain ETH send: one screen, a press. Call data or an unknown
+# chain: "Careful", hold green 3 seconds. Delegatecall, a call to the Safe itself, a gas refund (each can take
+# everything): a red screen, hold green 6 seconds. Warnings get their own pages: none is ever under the buttons.
 #
 # USB (one JSON line each way; everything else goes to the slot, so hello/shot/jobs still work):
 #   {"id":1,"type":"pq_key"} -> {"id":1,"type":"pq_key","pk":"<64 hex: PK.seed, PK.root>"} (pk null: no key yet)
@@ -24,7 +27,7 @@ import save
 import ui
 from ui import WHITE, INK, GREY, GREEN, RED
 
-FW = "pqsafe-1"
+FW = "pqsafe-2"
 ASK_MS = 120000
 SIG = 17088
 CHAINS = {1: "Ethereum", 8453: "Base"}
@@ -108,31 +111,64 @@ def draw_home():
     d.show()
 
 
-def ask(q, lines, yes):
-    """A yes/no question, black. Only real presses count. lines: text, or (text, color)."""
+def ask(q, lines, yes, hold=0, look=0):
+    """A yes/no question. Only real presses count. q: the big words (a string, or lines of at most 15).
+    lines: small text, or (text, color). hold: ms green must stay down for a yes (a white line grows on it).
+    look 0: black. 1: black, the big words red. 2: a red screen, "! WARNING !".
+    Nothing is ever drawn under the buttons: too much to show is an error, not a question."""
     k = L.Keys(physical=True)
     k.pressed()
-    head()
-    y = ui.title(d, q, 68, 2, WHITE) + 10
+    if look == 2:
+        d.fill(RED)
+        d.center_text("! WARNING !", 14, WHITE, 2)
+        y = 42
+    else:
+        d.fill(INK)
+        ui.band(d)
+        d.center_text("PQ SAFE SIGNER", 40, GREEN)
+        y = 56
+    big = ui.wrap(q, 15) if isinstance(q, str) else q
+    if y + 24 * len(big) + (6 if big else 0) + 13 * len(lines) > 187 or max([len(s) for s in big] + [0]) > 15:
+        raise ValueError("too much to show")
+    for s in big:
+        d.center_text(s, y, RED if look == 1 else WHITE, 2)
+        y += 24
+    if big:
+        y += 6
     for s in lines:
-        c = GREY
+        c = WHITE if look else GREY
         if isinstance(s, tuple):
             s, c = s
-        d.center_text(s[:28], y, c)
+        if len(s) > 28:
+            raise ValueError("too much to show")
+        d.center_text(s, y, c)
         y += 13
     ui.buttons(d, yes, "no")
+    if look == 2:                       # the no bar is red on red: a white line keeps it a button
+        d.fill_rect(0, 212, 240, 2, WHITE)
     d.show()
     ui.drawn = time.ticks_ms()
-    return ui.wait(k, ASK_MS)
+    if not hold:
+        return ui.wait(k, ASK_MS)
+
+    def fill(e):
+        if e:
+            d.fill_rect(0, 184, e * 240 // hold, 4, WHITE)
+        else:
+            d.fill_rect(0, 184, 240, 4, GREEN)
+        d.show_rect(0, 184, 240, 4)
+    return ui.wait(k, ASK_MS, hold=hold, fill=fill)
 
 
 # ---- a Safe transaction ----------------------------------------------------------------------------
 
 def _num(v, what):
-    n = int(v)
-    if n < 0 or n >= 1 << 256:
+    """A whole number: an int, or a string of digits. No floats, no true/false."""
+    if type(v) is str and v.isdigit() and len(v) <= 78:
+        v = int(v)
+    if type(v) is not int or v < 0 or v >= 1 << 256:
         raise ValueError("bad " + what)
-    return n
+    return v
 
 
 def _adr(v, what):
@@ -148,7 +184,7 @@ def _word(n):
 def eth(wei):
     s = "%019d" % wei
     w, f = s[:-18], s[-18:].rstrip("0")
-    return w + ("." + f[:9] if f else "")
+    return w + ("." + f if f else "")          # all of it: nothing rounded away
 
 
 def read_tx(t):
@@ -175,18 +211,85 @@ def read_tx(t):
     return x
 
 
+def _hex(b):
+    return "0x" + binascii.hexlify(b).decode()
+
+
+def _rows(s):
+    return [s[i:i + 28] for i in range(0, len(s), 28)]
+
+
+def what(x):
+    """The question: (big lines, small lines). The whole amount, however long."""
+    a = eth(x["value"]) + (" ETH?" if x["chain"] in CHAINS else " coins?")
+    if len(a) <= 10:
+        return ["Send " + a], []
+    if len(a) <= 15:
+        return ["Send", a], []
+    return [], [(r, WHITE) for r in _rows("Send " + a)]
+
+
 def tx_lines(x):
-    to = "0x" + binascii.hexlify(x["to"]).decode()
-    safe = "0x" + binascii.hexlify(x["safe"]).decode()
-    out = ["to " + to[:22], to[22:], "on " + CHAINS.get(x["chain"], "chain %d" % x["chain"]),
-           "from Safe " + safe[:10] + ".." + safe[-6:]]
-    if x["data"]:
-        out.append(("! %d bytes it can't read" % x["data"], RED))
+    """Who gets it, where, from which Safe. Whole addresses."""
+    return (_rows("to " + _hex(x["to"])) + ["on " + CHAINS.get(x["chain"], "an unknown chain")]
+            + _rows("Safe " + _hex(x["safe"])))
+
+
+def risks(x):
+    """What makes it more than a plain send: (level, groups of lines). Level 1: this app can't say what it
+    does (hold green 3 s). Level 2: it can take everything the Safe has (a red screen, hold 6 s).
+    It warns, it never refuses: the person decides."""
+    lv, g = 0, []
+    own = x["to"] == x["safe"]
     if x["op"]:
-        out.append(("! runs its code as the Safe", RED))
-    if x["gas"][2] or any(x["refund"]):
-        out.append(("! pays a gas refund", RED))
+        lv = 2
+        g.append(["Runs that code as the Safe", "(delegatecall). It can", "take everything."])
+    if x["data"] and own:
+        lv = 2
+        g.append(["Calls the Safe itself. It", "can change the owner."])
+    if x["gas"][2]:                     # a gas price: the Safe pays (gas used + baseGas) x price to refundReceiver
+        lv = 2
+        t = ["Pays a gas refund: up to"]
+        if any(x["token"]):
+            t += ["all of its token"] + _rows(_hex(x["token"])) + ["to"]
+        else:
+            t.append("all its ETH, to")
+        g.append(t + (_rows(_hex(x["refund"])) if any(x["refund"]) else ["whoever runs it."]))
+    if x["data"] and not own and not x["op"]:
+        lv = lv or 1
+        g.append(["Calls it with %d bytes" % x["data"], "this app can't read. It", "could move tokens."])
+    if x["chain"] not in CHAINS:
+        lv = lv or 1
+        g.append(["A chain this app doesn't", "know:"] + _rows(str(x["chain"])))
+    return lv, g
+
+
+def pages(groups, n):
+    """Groups of lines onto pages of at most n lines, a blank line between groups. No group is split."""
+    out = [[]]
+    for g in groups:
+        if out[-1] and len(out[-1]) + 1 + len(g) > n:
+            out.append([])
+        if out[-1]:
+            out[-1].append("")
+        out[-1] += g
     return out
+
+
+def confirm(x):
+    """The questions for one transaction. A plain send: one screen, a press. Anything else: that screen
+    (next), then every warning, the last one answered by holding green. True: sign."""
+    lv, g = risks(x)
+    big, rows = what(x)
+    if not ask(big, rows + tx_lines(x), "next" if lv else "sign"):
+        return False
+    if lv:
+        pp = pages(g, 11 if lv == 2 else 7)
+        for i, p in enumerate(pp):
+            ms = (3000 if lv == 1 else 6000) if i == len(pp) - 1 else 0
+            if not ask([] if lv == 2 else ["Careful"], p, "hold %d seconds" % (ms // 1000) if ms else "next", ms, lv):
+                return False
+    return True
 
 
 def on_sign(mid, t):
@@ -201,7 +304,12 @@ def on_sign(mid, t):
         return
     hx = "0x" + binascii.hexlify(x["hash"]).decode()
     gc.collect()
-    if not ask("Send %s ETH?" % eth(x["value"]), tx_lines(x), "sign"):
+    try:
+        ok = confirm(x)
+    except ValueError as e:             # it didn't fit on the screen: never sign what wasn't shown
+        W.send({"id": mid, "type": "error", "error": str(e)})
+        return
+    if not ok:
         note = "! not signed"
         W.send({"id": mid, "type": "refused", "safeTxHash": hx})
         return

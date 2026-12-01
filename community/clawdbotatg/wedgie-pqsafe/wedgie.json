@@ -9,9 +9,9 @@
         "pqsafe_keccak.py",
         "pqsafe_slh.mpy"
       ],
-      "version": "1",
+      "version": "2",
       "entry": "run",
-      "fw": "0.3.36",
+      "fw": "0.3.85",
       "usb": true,
       "chip": "OPTIGA Trust M",
       "label": "#1a1b1a",
