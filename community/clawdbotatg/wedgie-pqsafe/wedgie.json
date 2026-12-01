@@ -9,7 +9,7 @@
         "pqsafe_keccak.py",
         "pqsafe_slh.mpy"
       ],
-      "version": "2",
+      "version": "3",
       "entry": "run",
       "fw": "0.3.85",
       "usb": true,

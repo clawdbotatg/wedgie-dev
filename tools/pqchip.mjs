@@ -6,6 +6,8 @@
 //    never signs;
 //  - red says no at every page; numbers that aren't whole numbers are refused before any question.
 // The virtual chip has no secure chip, so a yes ends at the chip step with its error: "reached the chip".
+// Then a whole signature in the REPL with a stand-in chip: checked in OpenSSL, and the RAM searched for the
+// secret after (it must be gone). --no-sign skips that part; --only-sign runs just it.
 //   node tools/pqchip.mjs [--app <wedgie-pqsafe checkout>] [--shots <dir>]      (default: the shelf's copy)
 // Needs uv (the flash image: littlefs-python).
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
@@ -14,6 +16,9 @@ import { join } from "node:path";
 import { firmware, image } from "./rp2040/image.mjs";
 import { host } from "./rp2040/chip.mjs";
 
+import { fileURLToPath } from "node:url";
+import { dirname } from "node:path";
+const root0 = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const appDir = args.includes("--app") ? args[args.indexOf("--app") + 1] : null;
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
@@ -34,6 +39,9 @@ const BAD = /MemoryError|memory allocation failed|wedgie broke/;
 let all = "", failed = 0, id = 100;
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
 
+const SAFE = "0x8aafd464ecbd1a5061b896a050bbcdcf274a683c", TO = "0x1111111111111111111111111111111111111111", Z = "0x" + "0".repeat(40);
+const BASE = { chainId: 1, safe: SAFE, to: TO, value: "2000000000000000", data: "0x", operation: 0, safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: Z, refundReceiver: Z, nonce: 0 };
+if (!args.includes("--only-sign")) {
 const h = host({ fs: image(F, "pqsafe", { "saves/pqsafe/pk.json": Buffer.from(JSON.stringify(PK)) }), onData: (b) => { all += Buffer.from(b).toString("latin1"); } });
 for (const p of Object.values(KEYS)) h.chip.mcu.gpio[p].setInputValue(true);
 const A = h.chip.mcu.gpio[KEYS.A];
@@ -82,8 +90,6 @@ const hi = h.req({ type: "hello", id: ++id }, 8000);
 check(hi?.running === "pqsafe" && hi?.pq === PK, `hello: running pqsafe (${hi?.app}), its key (${hi?.ram} B free)`);
 if (shots) png(join(shots, "home.png"));
 
-const SAFE = "0x8aafd464ecbd1a5061b896a050bbcdcf274a683c", TO = "0x1111111111111111111111111111111111111111", Z = "0x" + "0".repeat(40);
-const BASE = { chainId: 1, safe: SAFE, to: TO, value: "2000000000000000", data: "0x", operation: 0, safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: Z, refundReceiver: Z, nonce: 0 };
 
 /** Send a pq_sign. steps: what to do at each page, in order: "tap", "no", or a number (ms to hold green).
  *  Returns { got, pages: [{bg}], secs }. A page is "new" when the screen changes after a step. */
@@ -190,5 +196,61 @@ clear();
 check(!BAD.test(all), "no memory error anywhere");
 const end = h.req({ type: "hello", id: ++id }, 8000);
 console.log(`     free heap at the end: ${end?.ram} bytes`);
+}
+
+// ---- a whole signature, then the RAM searched for the secret (audit 11-30, F5)
+// No app running, the REPL: a chip that derives from a fixed word stands in for the Trust M (its answers are
+// plain bytes, as the real driver's are), the question is answered yes. The signature must check in OpenSSL
+// (tools/check_slh.py in wedgie-pq, beside this repo), and after it no part of the secret may be anywhere in RAM.
+if (!args.includes("--no-sign")) {
+  const { createHash } = await import("node:crypto");
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const lab = (x) => createHash("sha256").update(Buffer.concat([Buffer.from("slh-dsa safe owner 0 " + x), Buffer.from("a test word")])).digest();
+  const da = lab("a"), db = lab("b");
+  const secrets = { "SK.seed": da.subarray(0, 16), "SK.prf": da.subarray(16, 32), "the spare 16 bytes": db.subarray(16, 32) };
+  const g = host({ fs: image(F, null, Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), ["main.py"]) });
+  g.until((b) => b.includes(">>> "), 30000, 20);
+  const find = () => Object.entries(secrets).filter(([, v]) => [v, v.subarray(0, 8), v.subarray(8)].some((x) => Buffer.from(g.chip.mcu.sram.buffer, g.chip.mcu.sram.byteOffset, g.chip.mcu.sram.length).includes(x))).map(([k]) => k);
+  const t0 = g.chip.ms;
+  const o = g.exec(`import gc, hashlib, lcd, ui, pqsafe
+import wedgie as W
+class C:
+    def derive(self, slot, n, data, method=None):
+        return hashlib.sha256(data + b"a test " + b"word").digest()[:n]
+pqsafe._chip = lambda: (C(), 0)
+pqsafe.d = lcd.LCD()
+pqsafe.key = pqsafe.public_key()
+print("PK", pqsafe.key)
+pqsafe.confirm = lambda x: True
+ui.progress = lambda *a, **k: None
+W.send = lambda m: print("MSG", m.get("type"), m.get("safeTxHash"), m.get("error"))
+gc.collect()
+print("FREE", gc.mem_free())
+pqsafe.on_sign(1, ${JSON.stringify(BASE)})
+gc.collect()
+print("FREE", gc.mem_free())
+`, 3600000);
+  const secs = ((g.chip.ms - t0) / 1000).toFixed(1);
+  const pk = (o.match(/PK ([0-9a-f]{64})/) || [])[1], m = o.match(/MSG pq_sig (0x[0-9a-f]{64})/), free = [...o.matchAll(/FREE (\d+)/g)].map((x) => x[1]);
+  const sig = [...o.matchAll(/@sig "([0-9a-f]+)"/g)].map((x) => x[1]).join("");
+  if (!m) console.log("     it said:", JSON.stringify(o.replace(/@sig "[0-9a-f]+"\r?\n/g, "").slice(-600)));
+  check(!!m && sig.length === 2 * 17088, `a whole signature on the chip: ${sig.length / 2} bytes in ${secs} s (free heap ${free[0]} B before, ${free[1]} after)`);
+  let ok = false, why = "";
+  const checker = join(root0, "..", "wedgie-pq", "tools", "check_slh.py");
+  if (m && existsSync(checker)) {
+    const dir = mkdtempSync(join(tmpdir(), "pqchip-"));
+    writeFileSync(join(dir, "sig.hex"), sig);
+    try { execFileSync("python3", [checker, "--sig", "1", pk, m[1].slice(2), join(dir, "sig.hex")], { stdio: "pipe" }); ok = true; } catch (e) { why = String(e.stderr || e.message).slice(0, 200); }
+    check(ok, `OpenSSL says the signature is good for that key and hash ${why}`);
+  } else console.log("     (no ../wedgie-pq/tools/check_slh.py: the signature was not checked in OpenSSL)");
+  const left = find();
+  check(!left.length, `after signing, the secret is nowhere in the chip's RAM${left.length ? ": FOUND " + left.join(", ") : " (SK.seed, SK.prf, the spare bytes; whole and in halves)"}`);
+  // the search itself works: put the secret back and look
+  g.exec(`keep = hashlib.sha256(b"slh-dsa safe owner 0 a" + b"a test " + b"word").digest()\n`, 20000);
+  check(find().length >= 2, "(the search finds the secret when it is there)");
+}
+
 console.log(failed ? `${failed} FAILED` : "all checks passed");
 process.exit(failed ? 1 : 0);

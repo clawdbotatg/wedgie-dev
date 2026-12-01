@@ -2,7 +2,7 @@
 # A test: small money only. The page: wedgie.dev/pqsafe. The contracts: github.com/clawdbotatg/wedgie-pq.
 #
 # The key: 48 bytes the secure chip (Trust M) derives from a seed in its data slot 9. The seed never leaves
-# the chip. The derived key is in this wedgie's memory while it signs, then dropped. The seed is not locked:
+# the chip. The derived key is in this wedgie's memory while it signs, then wiped (done()). The seed is not locked:
 # anything that rewrites that slot loses the key. The public key is saved (/saves/pqsafe/pk).
 #
 # Its questions are black, not white, so they can't be taken for Safe Signer's.
@@ -27,7 +27,7 @@ import save
 import ui
 from ui import WHITE, INK, GREY, GREEN, RED
 
-FW = "pqsafe-2"
+FW = "pqsafe-3"
 ASK_MS = 120000
 SIG = 17088
 CHAINS = {1: "Ethereum", 8453: "Base"}
@@ -62,19 +62,56 @@ def make_seed():
 
 
 def parts():
-    """SK.seed, SK.prf, PK.seed (16 bytes each) and 16 spare. Two 32-byte derives: a size every Trust M does."""
+    """SK.seed, SK.prf, PK.seed (16 bytes each) and 16 spare. Two 32-byte derives: a size every Trust M does.
+    A bytearray, so it can be zeroed: whoever asks for it calls done() when finished, whatever happens.
+    One seed makes one key of one set (128f). Never derive a 128s key from these bytes."""
     c, slot = _chip()
-    return (c.derive(slot, 32, b"slh-dsa safe owner 0 a", method="prf256")
-            + c.derive(slot, 32, b"slh-dsa safe owner 0 b", method="prf256"))
+    p = bytearray(64)
+    p[0:32] = c.derive(slot, 32, b"slh-dsa safe owner 0 a", method="prf256")
+    p[32:64] = c.derive(slot, 32, b"slh-dsa safe owner 0 b", method="prf256")
+    return p
+
+
+def done(p, st):
+    """The secret is not needed any more: zeros over it, over the signer's state and the stack it used, and
+    over all free memory. The chip's answers and the driver's copies were plain bytes: they can't be zeroed
+    where they are, so every freed block is taken once (new memory comes zeroed) and let go."""
+    if p:
+        for i in range(len(p)):
+            p[i] = 0
+    if st:
+        try:
+            import pqsafe_slh as S
+            S.wipe(st)
+        except Exception as e:
+            print("pqsafe: wipe:", e)
+            for i in range(len(st)):
+                st[i] = 0
+    gc.collect()
+    held = []
+    for n in (2048, 256, 32, 16):
+        try:
+            while True:
+                held.append(bytearray(n))
+        except MemoryError:
+            pass
+    held = None
+    gc.collect()
 
 
 def public_key():
     import pqsafe_slh as S
-    p = parts()
-    st = bytearray(S.size())
-    root = bytearray(16)
-    S.root(st, 1, p[:16], p[32:48], root)
-    return binascii.hexlify(p[32:48] + root).decode()
+    p = st = None
+    try:
+        p = parts()
+        m = memoryview(p)
+        st = bytearray(S.size())
+        root = bytearray(16)
+        S.root(st, 1, m[0:16], m[32:48], root)
+        return binascii.hexlify(bytes(m[32:48]) + root).decode()
+    finally:
+        m = None
+        done(p, st)
 
 
 def find_key():
@@ -316,32 +353,37 @@ def on_sign(mid, t):
     bar = ui.progress("Signing", "starting")
     import pqsafe_slh as S
     gc.collect()
-    p = parts()
-    st = bytearray(S.size())
-    root = bytearray(16)
-    r = bytearray(16)
-    part = bytearray(608)          # the biggest piece. RAM is tight
+    p = st = m = None
+    try:
+        p = parts()
+        m = memoryview(p)
+        st = bytearray(S.size())
+        root = bytearray(16)
+        r = bytearray(16)
+        part = bytearray(608)          # the biggest piece. RAM is tight
 
-    def out(b):
-        for i in range(0, len(b), 512):
-            print('@sig "%s"' % binascii.hexlify(b[i:i + 512]).decode())
-    S.root(st, 1, p[:16], p[32:48], root)
-    if binascii.hexlify(p[32:48] + root).decode() != key:
-        note = "! the chip's key changed"
-        W.send({"id": mid, "type": "error", "error": "the chip's key is not the saved one: its seed was rewritten"})
-        return
-    S.begin(st, 1, p[:16], p[16:32], p[32:48], root, b"\0\0" + x["hash"], r)
-    out(r)
-    for i in range(33):
-        out(memoryview(part)[:S.fors(st, i, part)])
-    for i in range(22):
-        if bar:
-            import loader
-            loader.what("part %d of 23" % (i + 2))
-            bar.to((i + 1) / 23)
-        S.layer(st, part)
-        out(memoryview(part)[:608])
-    p = st = None
+        def out(b):
+            for i in range(0, len(b), 512):
+                print('@sig "%s"' % binascii.hexlify(b[i:i + 512]).decode())
+        S.root(st, 1, m[0:16], m[32:48], root)
+        if binascii.hexlify(bytes(m[32:48]) + root).decode() != key:
+            note = "! the chip's key changed"
+            W.send({"id": mid, "type": "error", "error": "the chip's key is not the saved one: its seed was rewritten"})
+            return
+        S.begin(st, 1, m[0:16], m[16:32], m[32:48], root, b"\0\0" + x["hash"], r)
+        out(r)
+        for i in range(33):
+            out(memoryview(part)[:S.fors(st, i, part)])
+        for i in range(22):
+            if bar:
+                import loader
+                loader.what("part %d of 23" % (i + 2))
+                bar.to((i + 1) / 23)
+            S.layer(st, part)
+            out(memoryview(part)[:608])
+    finally:                            # signed, refused by the chip, or broke: the secret is wiped
+        m = None
+        done(p, st)
     note = "signed"
     W.send({"id": mid, "type": "pq_sig", "safeTxHash": hx, "pk": key, "bytes": SIG})
 
@@ -350,7 +392,7 @@ def on_make(mid):
     global key, note
     if not key:
         have = seeded()
-        if not ask("Make a new key?", ["It writes a new secret", "into the secure chip."] if not have else ["From the secret already", "in the secure chip."], "make it"):
+        if not ask("Make a new key?", ["It writes a new secret", "into the secure chip."] if not have else ["From a secret that is", "already in the secure chip.", "", "Not put there by you? It", "may be known. Press no."], "make it"):
             W.send({"id": mid, "type": "refused"})
             return
         ui.progress("Making the key", "", False)
