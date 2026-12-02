@@ -42,10 +42,7 @@ export function home(main: HTMLElement): Promise<unknown> {
     </div>
 
     <div class="card wide cable" id="cable">
-      <p><b>Don't forget the cable.</b> The chip needs a STEMMA QT / Qwiic cable, about $1, and comes with none.</p>
-      <div class="buy"><a class="btn btn-xs" href="https://www.adafruit.com/product/4399" target="_blank" rel="noopener">Adafruit 50 mm</a><a class="btn btn-xs" href="https://www.adafruit.com/product/4210" target="_blank" rel="noopener">100 mm</a><a class="btn btn-xs" href="https://www.adafruit.com/product/4209" target="_blank" rel="noopener">Pin ends</a></div>
-    </div>
-      <div class="buy"><a class="btn btn-xs" href="https://www.adafruit.com/product/4399" target="_blank" rel="noopener">Adafruit 50 mm</a><a class="btn btn-xs" href="https://www.adafruit.com/product/4210" target="_blank" rel="noopener">Adafruit 100 mm</a><a class="btn btn-xs" href="https://www.adafruit.com/product/4209" target="_blank" rel="noopener">Adafruit, pin ends</a></div>
+      <p><b>Don't forget the cable.</b> The chip comes with none. You need a <a href="https://www.adafruit.com/product/4399" target="_blank" rel="noopener">STEMMA QT / Qwiic cable</a>, about $1.</p>
     </div>
 
     <div class="assembly" id="assembly">

@@ -331,7 +331,7 @@ export async function build(main: HTMLElement) {
         <div class="buy">${link("https://www.amazon.com/dp/B092VVCBQP", "Amazon")}${link("https://www.waveshare.com/pico-lcd-1.3.htm", "Waveshare")}${link("https://thepihut.com/products/1-3-ips-lcd-display-module-for-raspberry-pi-pico-240x240", "The Pi Hut")}</div></li>
       ${picked.map((c, i) => `<li><b>${esc(c.name)}</b> <span>${esc(c.about)} ${i ? "It chains off the first board's spare port: add a 50 mm STEMMA QT cable."
           : "<b>Don't forget the cable</b>: it comes with none. Any STEMMA QT / Qwiic cable; you cut one plug off."}</span>
-        <div class="buy">${c.buy.map(([u, t]) => link(u, t)).join("")}${i ? link("https://www.adafruit.com/product/4399", "50 mm cable") : link("https://www.adafruit.com/product/4399", "Cable (50 mm)") + link("https://www.adafruit.com/product/4209", "Cable (pin ends)")}</div></li>`).join("")}
+        <div class="buy">${c.buy.map(([u, t]) => link(u, t)).join("")}${i ? link("https://www.adafruit.com/product/4399", "50 mm cable") : link("https://www.adafruit.com/product/4399", "Cable")}</div></li>`).join("")}
       <li><b>Get the filament</b> <span>1.75 mm. The case in PETG; buttons and joystick in PETG or PLA.</span>
         <div class="buy">${filament()}</div></li>
       <li><b>Print the case</b> <span>0.16 mm layers, 4 walls, no supports. Lid in ${cname("lid").toLowerCase()}, base in ${cname("base").toLowerCase()}, joystick in ${cname("stick").toLowerCase()}, buttons: ${buttons}. <b>The joystick needs <a href="https://github.com/clawdbotatg/clawd-pico-case/blob/main/stl/current/JOYSTICK-PRINT.md" target="_blank" rel="noopener">special settings</a>.</b></span>
