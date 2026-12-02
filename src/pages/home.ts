@@ -42,11 +42,9 @@ export function home(main: HTMLElement): Promise<unknown> {
     </div>
 
     <div class="card wide cable" id="cable">
-      <div class="num">+</div>
-      <div class="cable-copy">
-        <h3>Don't forget the cable.</h3>
-        <p>The chip won't work without it, and no part comes with one. It's a <b>STEMMA QT / Qwiic cable</b> (4-pin JST-SH), about $1. Any length works, 50 mm and up: you cut one plug off and push the bare wires into the header.</p>
-      </div>
+      <p><b>Don't forget the cable.</b> The chip needs a STEMMA QT / Qwiic cable, about $1, and comes with none.</p>
+      <div class="buy"><a class="btn btn-xs" href="https://www.adafruit.com/product/4399" target="_blank" rel="noopener">Adafruit 50 mm</a><a class="btn btn-xs" href="https://www.adafruit.com/product/4210" target="_blank" rel="noopener">100 mm</a><a class="btn btn-xs" href="https://www.adafruit.com/product/4209" target="_blank" rel="noopener">Pin ends</a></div>
+    </div>
       <div class="buy"><a class="btn btn-xs" href="https://www.adafruit.com/product/4399" target="_blank" rel="noopener">Adafruit 50 mm</a><a class="btn btn-xs" href="https://www.adafruit.com/product/4210" target="_blank" rel="noopener">Adafruit 100 mm</a><a class="btn btn-xs" href="https://www.adafruit.com/product/4209" target="_blank" rel="noopener">Adafruit, pin ends</a></div>
     </div>
 
