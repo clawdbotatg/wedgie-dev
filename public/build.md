@@ -29,7 +29,7 @@ No soldering. Order them anywhere: to a store it's just a dev board, a screen an
 | 1 | A Pico | RP2040 Pico-shaped board **with headers soldered**. The case is made for the **pink USB-C NULLLAB Pico** (RP2040, 2 MB). Any Pico-shaped board runs the code but may not fit the case. A Pico 2 W (RP2350) works, but we don't recommend WiFi in a wallet | Amazon 2-pack https://www.amazon.com/dp/B0GL1D8RWX · single https://www.amazon.com/dp/B0GQRMVT4P · more: https://wedgie.dev/build |
 | 2 | Screen hat | **Waveshare Pico-LCD-1.3**: 1.3" 240x240 IPS (ST7789, SPI), 5-way joystick, buttons A B X Y, a 2x20 female header the Pico plugs into | Amazon https://www.amazon.com/dp/B092VVCBQP · Waveshare https://www.waveshare.com/pico-lcd-1.3.htm · The Pi Hut, Welectron, RobotShop, Abra, Botland |
 | 3 | Secure chip | **Adafruit Infineon OPTIGA Trust M breakout (4351)**, I2C address 0x30. Or an Adafruit ATECC608 (4314, 0x60). Both have two STEMMA QT ports on the same bus | Adafruit https://www.adafruit.com/product/4351 · Mouser · DigiKey · Jameco · The Pi Hut · Core Electronics · RS · eBay |
-| 4 | Cable | A 4-pin **STEMMA QT / Qwiic** cable (JST-SH plug). You cut one plug off | comes with the kit; any STEMMA QT cable |
+| 4 | Cable | A 4-pin **STEMMA QT / Qwiic** cable (JST-SH plug). You cut one plug off | comes with the kit, **not with the chip**: building from parts, order one (https://www.adafruit.com/product/4399); any STEMMA QT cable |
 | 5 | Case | Printed: white lid, black base, joystick cap, 4 button caps (2 grey, 1 green, 1 red) | print it (below) or it comes with the kit |
 | 6 | USB **data** cable | USB-C or micro USB, whichever your Pico has. Charge-only cables are common and won't work | your own |
 
