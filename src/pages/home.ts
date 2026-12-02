@@ -308,6 +308,11 @@ function assembly(box: HTMLElement) {
   };
   addEventListener("scroll", update, { passive: true });
   update();
+  // The section is short so one flick gets past it; a click on a step goes to that step.
+  steps.forEach((st, i) => (st.onclick = () => {
+    const r = box.getBoundingClientRect();
+    scrollTo({ top: scrollY + r.top + ((i + 0.6) / 4) * (r.height - innerHeight), behavior: "smooth" });
+  }));
   new IntersectionObserver(async (es, o) => {
     if (!es.some((e) => e.isIntersecting)) return;
     o.disconnect();

@@ -323,8 +323,9 @@ html, body { overflow-x: clip; }
 .part .buy .btn { align-self: auto; }
 
 /* Put it together: a tall scroll section; the card sticks while the wedgie assembles */
-.assembly { height: 380vh; position: relative; margin-bottom: 22px; }
+.assembly { height: 180vh; position: relative; margin-bottom: 22px; }
 .assembly-sticky { position: sticky; top: 86px; height: calc(100vh - 110px); min-height: 460px; display: grid; grid-template-columns: .85fr 1.4fr; gap: 20px; align-items: center; overflow: hidden; }
+.assembly-steps .step { cursor: pointer; }
 .assembly-steps ol { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 10px; counter-reset: step; }
 .step { counter-increment: step; position: relative; padding: 12px 14px 12px 52px; border-radius: 18px; color: #8a8c8a; transition: background .3s, color .3s, box-shadow .3s; }
 .step::before { content: attr(data-n); position: absolute; left: 12px; top: 11px; width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center;
