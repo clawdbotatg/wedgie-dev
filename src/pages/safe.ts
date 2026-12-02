@@ -1414,7 +1414,10 @@ export function safe(main: HTMLElement) {
     try {
       const list = await either("history", c, a,
         () => svcGet(`${api(c)}/safes/${a}/all-transactions/?executed=true&queued=false&limit=25`, { ...o, keepMs: 30 * 60_000, v: true }).then((j) => (j.results || []) as any[]),
-        () => Hist.chainHistory(rpcOf(c), c, a, CHAINS[c].usdc), (sv, h) => Hist.diffHistory(c, sv, h, a, CHAINS[c].usdc),
+        // fresh (just after a sign, Refresh): the Safe's logs read now, not the kit's copy from under a minute ago.
+        // Instant Wallet shows the chain's list only, read fresh; here Safe's service still answers first (COMPARE)
+        async () => { if (o.fresh) await Hist.safeLogs(rpcOf(c), c, a, 30, true).catch(() => {}); return Hist.chainHistory(rpcOf(c), c, a, CHAINS[c].usdc); },
+        (sv, h) => Hist.diffHistory(c, sv, h, a, CHAINS[c].usdc),
         // a send that just ran, money that just came in (Austin, 12-01: a send that ran wasn't in Activity)
         (sv, h) => { const k = (t: any) => String(t.safeTxHash || t.txHash || t.transactionHash || "").toLowerCase(), has = new Set(sv.map(k));
           const top = sv.reduce((m, t) => Math.max(m, Date.parse(t.executionDate || "") || 0), 0);
