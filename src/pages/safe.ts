@@ -653,9 +653,11 @@ export function safe(main: HTMLElement) {
   // The last list, saved: a reload shows it at once (before the wedgie answers, before every chain is asked),
   // then the page checks again and repaints. Only addresses and balances: nothing that signs.
   const LAST = `${NS}.last`;
+  let lastUid = "";      // the board ID of the wedgie the saved list is from
   const saveLast = () => {
     try {
-      localStorage.setItem(LAST, JSON.stringify({ x: key?.x, y: key?.y, px: ethPx, rows: rows.filter((r) => r.wedgie && r.info).map((r) => ({ ...r, wallet: false,
+      if (wedgie?.uid) lastUid = wedgie.uid;
+      localStorage.setItem(LAST, JSON.stringify({ x: key?.x, y: key?.y, id: lastUid, px: ethPx, rows: rows.filter((r) => r.wedgie && r.info).map((r) => ({ ...r, wallet: false,
         info: { ...r.info, balance: String(r.info!.balance), usdc: r.info!.usdc === null ? null : String(r.info!.usdc) } })) }));
     } catch {}
     dispatchEvent(new Event("wedgie-safes"));
@@ -664,6 +666,7 @@ export function safe(main: HTMLElement) {
     try {
       const l = JSON.parse(localStorage.getItem(LAST) || "null");
       if (!l?.x || !l?.y || !Array.isArray(l.rows)) return;
+      lastUid = typeof l.id === "string" ? l.id : "";
       // /pqsafe: the key's owner contract, not Safe Signer's address for those bytes (12-01: after a reload the page
       // checked that other address on chain and said "This key's owner contract isn't on Base")
       if (PQ) { signer = Pq.ownerAt((l.x + l.y).replace(/0x/g, "")); signers = [signer]; }
@@ -726,6 +729,13 @@ export function safe(main: HTMLElement) {
 
   // ---- the route ----
   function go(path: string) { history.pushState(null, "", path); show(); }
+  /** The wedgie plugged in has no key: the saved list and the open Safe are another wedgie's. Show neither
+   *  (Austin, 12-02: a brand new wedgie showed the old one's Safe). */
+  function fresh() {
+    if (!signer && !rows.length) return;
+    signer = ""; signers = []; pqOld = ""; rows = []; lastFind = 0; onWedgie = null;
+    if (safeAddr) go(BASE); else paintAll();
+  }
   function show() {
     const m = location.pathname.match(/^\/(?:pq)?safe\/(\w+):(0x[0-9a-fA-F]{40})(\/settings)?\/?$/);
     say("");
@@ -790,8 +800,10 @@ export function safe(main: HTMLElement) {
   const HOME = `<a class="btn" href="/">Back to wedgie.dev</a>`;
   function paintWedgie() {
     // the wedgie whose key we read was unplugged: read the next one's (another wedgie = another list)
-    if (wedgie && wedgie !== DRIVE && !present(wedgie)) { wedgie = null; key = null; }
+    if (wedgie && wedgie !== DRIVE && !present(wedgie)) { wedgie = null; key = null; noKey = false; }
     const ws = Drive.inApp() ? (driveState === "here" ? [DRIVE] : []) : W.wedgies().filter((w) => w.state === "ready");
+    // another wedgie than the one the saved list is from, and no key read from it (its app isn't even on): not its list
+    if (lastUid && !key && ws.length === 1 && ws[0].uid && ws[0].uid !== lastUid) { lastUid = ""; fresh(); }
     const app = ws.filter((w) => w.running === APP);
     // Only what needs a hand from you shows here. Connecting, reading the key: just the spinner (paintSpin), and
     // with a saved list nothing at all: the list is already there (Austin, 10-21: no boxes that push the page down).
@@ -860,7 +872,9 @@ export function safe(main: HTMLElement) {
     try {
       const h = await ask(w, (r) => r.request({ type: "hello" }, 5000));
       if (!h.safe) {                  // no key yet: the wedgie's own A makes it; look again in a moment
-        noKey = h.safe_state === "swap" || h.safe_state === "lock" ? h.safe_state : true; paintWedgie();
+        noKey = h.safe_state === "swap" || h.safe_state === "lock" ? h.safe_state : true;
+        if (noKey === true) fresh();
+        paintWedgie();
         await sleep(3000);
         if (present(w)) { wedgie = null; paintWedgie(); }
         return;
@@ -905,7 +919,7 @@ export function safe(main: HTMLElement) {
   async function readPqKey(w: W.Wedgie) {
     try {
       const pk = await Pq.readKey(w);
-      if (!pk) { noKey = true; key = null; paintWedgie(); return; }     // Make the key (the banner's button)
+      if (!pk) { noKey = true; key = null; fresh(); paintWedgie(); return; }     // Make the key (the banner's button)
       noKey = false;
       const before = signer, own = Pq.ownerAt(pk);     // worked out here, never asked of a chain
       pqPk = pk; key = { x: "0x" + pk.slice(0, 32), y: "0x" + pk.slice(32) }; signer = own; signers = [own]; onWedgie = null;
@@ -1128,9 +1142,9 @@ export function safe(main: HTMLElement) {
     // most money first (a Safe that couldn't be priced yet: after the ones that could)
     const sum = (g: Row[]) => g.reduce((n, r) => n + (r.info ? worthUsd(r.chain, r.info, r.addr) ?? 0 : 0), 0);
     const all = groups(rows).sort((x, y) => sum(y) - sum(x)), mine = all.filter((g) => g.some((r) => r.wedgie)), theirs = all.filter((g) => !g.some((r) => r.wedgie));
-    let h = `<div class="sx-head"><h1>Your wedgie's Safes<span class="sx-spin sx-spin-h" id="l-spin" hidden></span></h1><button class="btn btn-green" id="l-new"${dis()}>＋ New Safe</button></div>`;
+    let h = `<div class="sx-head"><h1>Your wedgie's Safes<span class="sx-spin sx-spin-h" id="l-spin" hidden></span></h1><button class="btn btn-green" id="l-new"${dis(noKey === true && !signer)}>＋ New Safe</button></div>`;
     h += mine.length ? `<ul class="sx-safes">${mine.map(card).join("")}</ul>`
-      : listing ? ``
+      : listing || (noKey === true && !signer) ? ``
       : `<div class="sx-card sx-empty"><p><b>No Safes yet.</b></p><p class="fine">Make one, or add your wedgie to a Safe you have.</p></div>`;
     if (theirs.length) h += `<p class="sx-fold"><button class="btn btn-sm" id="l-wallet">${showWallet ? "Hide your wallet's Safes" : `Your wallet's Safes (${theirs.length})`}</button></p>`
       + (showWallet ? `<ul class="sx-safes">${theirs.map(card).join("")}</ul>` : "");
