@@ -1095,16 +1095,46 @@
     },
     {
       "repo": "clawdbotatg/wedgie-pqsafe",
-      "sha": "3e4f141f23c496c2b41c16a832e51d3a2ab6525f",
-      "at": "2026-12-02T02:43:02Z",
+      "sha": "ba1bf09c11fbbdf85ec873ee31a38c4287cbc958",
+      "at": "2026-12-02T07:55:27Z",
       "approved": "2026-12-02",
       "v": {
-        "pqsafe": "540229e1b1e6"
+        "pqsafe": "0f30f9e06bc6"
       },
       "version": {
-        "pqsafe": "5"
+        "pqsafe": "6"
       },
       "past": [
+        {
+          "sha": "f106e4e5be2c64abdd94d8fe28fe281577e490ce",
+          "at": "2026-12-02T05:41:08Z",
+          "v": {
+            "pqsafe": "4032e56908a6"
+          },
+          "version": {
+            "pqsafe": "6"
+          }
+        },
+        {
+          "sha": "3e4f141f23c496c2b41c16a832e51d3a2ab6525f",
+          "at": "2026-12-02T02:43:02Z",
+          "v": {
+            "pqsafe": "540229e1b1e6"
+          },
+          "version": {
+            "pqsafe": "5"
+          }
+        },
+        {
+          "sha": "8a45b0dba1341ff4288ae0ac870c47bf70a504c5",
+          "at": "2026-12-02T03:56:03Z",
+          "v": {
+            "pqsafe": "967546c38a2e"
+          },
+          "version": {
+            "pqsafe": "6"
+          }
+        },
         {
           "sha": "6957151d7a8053aa7fdcc1aec68312cd0d1a6436",
           "at": "2026-12-02T00:19:46Z",

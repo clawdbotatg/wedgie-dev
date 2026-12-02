@@ -664,7 +664,10 @@ export function safe(main: HTMLElement) {
     try {
       const l = JSON.parse(localStorage.getItem(LAST) || "null");
       if (!l?.x || !l?.y || !Array.isArray(l.rows)) return;
-      signer = E.signerAddress(l.x, l.y); signers = E.signerAddresses(l.x, l.y);
+      // /pqsafe: the key's owner contract, not Safe Signer's address for those bytes (12-01: after a reload the page
+      // checked that other address on chain and said "This key's owner contract isn't on Base")
+      if (PQ) { signer = Pq.ownerAt((l.x + l.y).replace(/0x/g, "")); signers = [signer]; }
+      else { signer = E.signerAddress(l.x, l.y); signers = E.signerAddresses(l.x, l.y); }
       Object.assign(ethPx, l.px || {});
       rows = l.rows.filter((r: any) => CHAINS[r.chain]).map((r: any) => ({ ...r, info: { ...r.info, balance: BigInt(r.info.balance), usdc: r.info.usdc === null ? null : BigInt(r.info.usdc) } }));
     } catch { rows = []; }
@@ -806,7 +809,9 @@ export function safe(main: HTMLElement) {
     else if (!app.length && PQ) h += `<p><b>Post-quantum Safe.</b> A test: not audited, small money only. <a href="/pq">The plan</a></p>
         <p><button class="btn btn-green" id="s-pq-install"${dis()}>Install PQ Safe Signer</button></p>
         <p class="fine">It replaces the app on your wedgie. Put Safe Signer back any time at <a href="/connect">/connect</a>: its key stays in the chip.</p>`;
-    else if (PQ && !key) h += noKey ? `<p><b>This wedgie has no post-quantum key yet.</b></p><p><button class="btn btn-green" id="s-pq-key"${dis()}>Make the key</button></p><p class="fine">The wedgie asks first. Green makes it.</p>` : "";
+    else if (PQ && !key) h += noKey ? `<p><b>This wedgie has no post-quantum key yet.</b></p><p><button class="btn btn-green" id="s-pq-key"${dis()}>Make the key</button></p><p class="fine">The wedgie asks first. Green makes it and locks it in the chip for good.</p>` : "";
+    else if (PQ && Pq.locked.get(app[0]) === false) h += `<p><b>This key isn't locked in the chip yet.</b> Until it is, an app could erase it, and its Safes' money with it.</p>
+        <p><button class="btn btn-green" id="s-pq-lock"${dis()}>Lock the key</button></p><p class="fine">The wedgie asks first: hold green 3 seconds. It's for good: this wedgie keeps this key.</p>`;
     else if (PQ && safeAddr && info && wedgieOwns() && deployed[chain] === false) h += `<p><b>This key's owner contract isn't on ${esc(CHAINS[chain].name)}.</b> Make a Safe there first.</p>`;
     else if (!app.length) h += `<p>It isn't running Safe Signer. <a class="btn btn-sm btn-green" href="/connect/${esc(ws[0].short)}">Install it</a></p>`;
     else if (!key) h += noKey === "swap" ? `<p><b>This wedgie's chip is locked with a key that isn't Safe Signer's.</b> It never signs with it. Swap the chip.</p>`
@@ -829,6 +834,11 @@ export function safe(main: HTMLElement) {
       say("Look at the wedgie. It asks: Make a new key? Green makes it.");
       await Pq.makeKey(app[0]);
       say("The key is made."); noKey = false; wedgie = null;
+    }, false));
+    $("s-pq-lock")?.addEventListener("click", () => job(async () => {
+      say("Look at the wedgie. It asks: Lock the key? Hold green 3 seconds.");
+      await Pq.lockKey(app[0]);
+      say("The key is locked in the chip for good."); paintWedgie();
     }, false));
     $("s-drive")?.addEventListener("click", () => Drive.panel());
     if (app.length && !key && wedgie !== app[0]) readKey(app[0]);
@@ -898,14 +908,14 @@ export function safe(main: HTMLElement) {
       if (!pk) { noKey = true; key = null; paintWedgie(); return; }     // Make the key (the banner's button)
       noKey = false;
       const before = signer, own = Pq.ownerAt(pk);     // worked out here, never asked of a chain
-      if (pk !== pqPk) pqOld = "";
       pqPk = pk; key = { x: "0x" + pk.slice(0, 32), y: "0x" + pk.slice(32) }; signer = own; signers = [own]; onWedgie = null;
       if (!eqA(before, signer)) { rows = []; lastFind = 0; if (safeAddr && !wedgieOwns()) go(BASE); else if (listing) findAgain = true; }
       // the first Safe the factory makes for this key: Safe's service may not list it yet
       const known = async (c: number, a: string) => { if (await hasCode(c, a) && !rows.some((r) => r.chain === c && eqA(r.addr, a))) { remember(c, a); if (!safeAddr && !listing) findSafes(); } };
       for (const c of IDS) known(c, Pq.safeAt(pk, 0n)).catch(() => {});
-      // a Safe the first factory made for this key: its owner is that factory's owner contract
-      Pq.oldOwnerOf(view, pk).then((o) => { if (pk !== pqPk) return; pqOld = o; for (const c of IDS) Pq.oldSafeOf(view, c, pk, 0n).then((a) => known(c, a)).catch(() => {}); paintAll(); }).catch(() => {});
+      // a Safe the first factory made for this key: its owner is that factory's owner contract (worked out here too)
+      pqOld = Pq.ownerAt(pk, true);
+      for (const c of IDS) known(c, Pq.safeAt(pk, 0n, true)).catch(() => {});
       paintAll();
       if (safeAddr) { checkDeployed(); if (info && info.real && wedgieOwns()) remember(chain, safeAddr); }
       else if (!listing && Date.now() - lastFind > 60_000) findSafes();
@@ -921,7 +931,10 @@ export function safe(main: HTMLElement) {
     const c = chain, a = ownedBy()[0] || signer;
     // "no code" is read twice, a few seconds apart: just after Make it, the node can be a block behind and say no.
     // That showed "Set up your wedgie" for one already set up; its button then found it there and did nothing (Austin, 10-22)
-    try { deployed[c] = await hasCode(c, a) || (await sleep(4000), await hasCode(c, a)); } catch { deployed[c] = undefined; }
+    let d: boolean | undefined;
+    try { d = await hasCode(c, a) || (await sleep(4000), await hasCode(c, a)); } catch { d = undefined; }
+    if (a !== (ownedBy()[0] || signer)) return;      // the answer for an address it no longer asks about (the key was read meanwhile)
+    deployed[c] = d;
     paintWedgie();
   }
 
@@ -1410,9 +1423,11 @@ export function safe(main: HTMLElement) {
   async function loadActivity(c: number, a: string, o = { bg: false, fresh: false }) {
     try {
       // The chain's own list, as Instant Wallet shows it (the same kit): a send is there the moment it has run.
-      // fresh (just after a sign, a Refresh): the new blocks read now. Safe's service only when the chain can't
-      // be read (it runs a minute or so behind: Austin, 12-01, a send that ran wasn't in Activity)
-      const list = await within(Hist.chainHistory(rpcOf(c), c, a, CHAINS[c].usdc, 25, o.fresh), 20_000).catch(() =>
+      // Always the new blocks, read now (the kit asks only for those since its last read): never its copy from
+      // under a minute ago. 12-02: just after a run this load is a background one, and the copy from before the
+      // run was shown, "Nothing yet", until the next Refresh. Safe's service only when the chain can't be read
+      // (it runs a minute or so behind: Austin, 12-01, a send that ran wasn't in Activity)
+      const list = await within(Hist.chainHistory(rpcOf(c), c, a, CHAINS[c].usdc, 25, true), 20_000).catch(() =>
         svcGet(`${api(c)}/safes/${a}/all-transactions/?executed=true&queued=false&limit=25`, { ...o, keepMs: 30 * 60_000, v: true }).then((j) => (j.results || []) as any[]));
       if (c === chain && a === safeAddr) { activity = list; activityErr = ""; }
     } catch (e: any) {

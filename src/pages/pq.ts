@@ -1,6 +1,6 @@
 // /pq: the post-quantum plan, short. What a quantum computer breaks on a wedgie, the fix (hash signatures),
 // what already runs on a real wedgie and what's left. The long version: docs/RESEARCH-ROTATING-KEY.md and
-// clawdbotatg/wedgie-pq (the numbers here are from its README). Research: nothing here is shipped.
+// clawdbotatg/wedgie-pq (the numbers here are from its README). What runs today: /pqsafe (a test, not audited).
 // "Try it": a plugged-in wedgie makes an SLH-DSA signature with a throwaway key and this page checks it
 // (src/pq/slh.ts). The signer is /device/pq_slh.mpy, built from wedgie-pq mp/slh/slh.c; it is copied to
 // the wedgie for the test and removed after. Nothing is kept on the wedgie, and no key of its own is used.
@@ -8,14 +8,14 @@ import * as W from "../serial/wedgies";
 import { takeOver } from "../serial/install";
 import { busy, writeFile } from "../serial/files";
 import type { SlhSet } from "../pq/slh";
-const UPDATED = "November 25, 2026";
+const UPDATED = "December 2, 2026";
 const PQ = "https://github.com/clawdbotatg/wedgie-pq";
 const DOC = "https://github.com/clawdbotatg/wedgie-dev/blob/main/docs/RESEARCH-ROTATING-KEY.md";
 const out = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 
 const PAGE = `
 <h1>Post-quantum plan</h1>
-<p class="fine">Updated ${UPDATED} · research, not shipped</p>
+<p class="fine">Updated ${UPDATED} · a test you can use, not audited</p>
 <p>A big enough quantum computer could work out a wedgie's key from any signature it has made. None can today. A Safe should outlast the day one can. This is how we plan to get there.</p>
 
 <h2>Today</h2>
@@ -59,10 +59,11 @@ const PAGE = `
   <tr><td>Signature</td><td>17 KB</td><td>7.9 KB</td></tr>
   <tr><td>Make the key, once</td><td>0.35 s</td><td>22 s</td></tr>
   <tr><td>Sign</td><td>8.2 s</td><td>170 s</td></tr>
+  <tr><td>Sign, checking itself (since December)</td><td>19 s</td><td>not timed</td></tr>
   <tr><td>Gas for a Safe to send</td><td>2.75M</td><td>1.1M</td></tr>
 </table>
 <p>The hashing is plain C, not tuned yet.</p>
-<p>The <a href="https://github.com/clawdbotatg/wedgie-pq/blob/master/contracts/src/SlhSigner.sol" target="_blank" rel="noopener">owner contract</a> is written: a Safe owner that is an SLH-DSA key. A Safe with it as its only owner sent ETH on a copy of Base. Not audited. Try it with small money: <a href="/pqsafe">make a post-quantum Safe</a>.</p>
+<p>The <a href="https://github.com/clawdbotatg/wedgie-pq/blob/master/contracts/src/SlhSigner.sol" target="_blank" rel="noopener">owner contract</a> is written: a Safe owner that is an SLH-DSA key. It is on Ethereum and Base, and a Safe with it as its only owner has sent ETH on Ethereum. Not audited by people. Try it with small money: <a href="/pqsafe">make a post-quantum Safe</a>.</p>
 
 <h2>Try it</h2>
 <div class="pq-try">
@@ -72,13 +73,26 @@ const PAGE = `
 </div>
 
 <h2>What's left</h2>
+<h2>Now: a post-quantum Safe to try</h2>
+<p><a href="/pqsafe">wedgie.dev/pqsafe</a> makes a Safe on Ethereum or Base whose only owner is an SLH-DSA key made in your wedgie.</p>
+<ul>
+  <li>The wedgie shows each transaction in words, the way Safe Signer does. Then it signs, in about 20 seconds.</li>
+  <li>A contract checks the 17 KB signature on chain. A send costs about 2.75M gas.</li>
+  <li>The key's secret is locked in the secure chip for good.</li>
+  <li>The signer works every part out twice and compares. A glitch can't make it sign something wrong.</li>
+  <li>The signer and the contract both give NIST's test answers, byte for byte.</li>
+  <li>A model (Claude Mythos) reviewed it three times. ${out(PQ + "/blob/master/PLAN-AUDIT.md", "What it found and what was done")}.</li>
+</ul>
+<p><b>No person has audited it. Small money only.</b> The wedgie's own firmware can still ask the chip for the key: that is how it signs.</p>
+
+<h2>The plan</h2>
 <ol>
-  <li>Pick one: one-time keys or SLH-DSA.</li>
-  <li>The owner contract and its tests. SLH-DSA's is written.</li>
-  <li>Lock the seed in the secure chip. That write is permanent.</li>
+  <li>Pick one: one-time keys or SLH-DSA. Done: SLH-DSA.</li>
+  <li>The owner contract and its tests. Done.</li>
+  <li>Lock the seed in the secure chip. Done: that write is permanent.</li>
   <li>An address that stays the same when the key changes.</li>
-  <li>Safe Signer and <a href="/safe">/safe</a>.</li>
-  <li>An audit.</li>
+  <li>Safe Signer and <a href="/safe">/safe</a>. A test app and <a href="/pqsafe">/pqsafe</a> for now.</li>
+  <li>An audit by people.</li>
 </ol>
 <p>Later: one proof for all of a Safe's owners (a STARK over their hash signatures), so who signed stays private.</p>
 

@@ -329,5 +329,130 @@ print("FREE", gc.mem_free())
   check(find().length >= 2, "(the search finds the secret when it is there)");
 }
 
+// ---- locking the secret in the chip (audit 11-30, F4): a stand-in chip that keeps the Trust M's rules
+if (!args.includes("--no-sign")) {
+  const g = host({ fs: image(F, null, Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), ["main.py"]) });
+  g.until((b) => b.includes(">>> "), 30000, 20);
+  const o = g.exec(`import gc, hashlib, lcd, ui, pqsafe, save
+import wedgie as W
+class C:
+    """A data object as a Trust M keeps one: its lifecycle (C0) only goes up; a write or a metadata change needs
+    the change rule (D0) to allow it; e1 fc 07 allows while the lifecycle is below 07."""
+    def __init__(self):
+        self.m, self.data, self.log = {0xC0: b"\\x01", 0xD0: b"\\xe1\\xfc\\x07"}, None, []
+    def _open(self, tag=0xD0):
+        r = self.m.get(tag, b"\\x00")
+        return r == b"\\x00" or (r[:2] == b"\\xe1\\xfc" and self.m[0xC0][0] < r[2])
+    def metadata(self, slot):
+        return dict(self.m)
+    def set_metadata(self, slot, tags):
+        if not self._open():
+            raise OSError("chip: refused")
+        if 0xC0 in tags and tags[0xC0][0] < self.m[0xC0][0]:
+            raise OSError("chip: a lifecycle only goes up")
+        self.log.append(sorted(tags))
+        self.m.update(tags)
+    def random(self, n):
+        return bytes(range(n))
+    def write(self, slot, data, erase=False):
+        if not self._open():
+            raise OSError("chip: refused")
+        self.data = bytes(data)
+    def derive(self, slot, n, data, method=None):
+        if not self._open(0xD3):
+            raise OSError("chip: derive refused")
+        return hashlib.sha256(data + (self.data or b"")).digest()[:n]
+c = C()
+pqsafe._chip = lambda: (c, 0)
+pqsafe.d = lcd.LCD()
+ui.progress = lambda *a, **k: None
+asked = []
+def ask(q, lines, yes, hold=0, look=0):
+    asked.append((q, yes, hold))
+    return ANSWER
+pqsafe.ask = ask
+out = []
+W.send = lambda m: out.append(m)
+SAVED = {}
+save.store = lambda k, v: SAVED.__setitem__(k, v)       # no app is running here: its saves, in a dict
+save.load = lambda k, d=None: SAVED.get(k, d)
+def run(f):
+    del out[:]; del asked[:]
+    try:
+        f(1)
+    except Exception as e:
+        out.append({"type": "raised", "error": str(e)})
+    return out[-1] if out else None
+# 1. a key made as version 5 made it: the secret written, never locked
+c.write(0, c.random(64), erase=True)
+c.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\x00"})
+pqsafe.key = pqsafe.public_key(); pqsafe.locked = False
+k0 = pqsafe.key
+print("T1", pqsafe.is_locked(), c.m[0xC0])
+ANSWER = False
+r = run(pqsafe.on_lock); print("T2", r.get("type"), asked, c.m[0xC0], pqsafe.locked)
+del c.log[:]
+ANSWER = True
+r = run(pqsafe.on_lock); print("T3", r.get("type"), r.get("locked"), asked, c.log, c.m[0xC0], pqsafe.locked, save.load("locked", None), pqsafe.public_key() == k0)
+try:
+    c.write(0, b"x" * 64, erase=True); print("T4 written")
+except OSError as e:
+    print("T4", e)
+try:
+    c.set_metadata(0, {0xD1: b"\\x00"}); print("T5 readable")
+except OSError as e:
+    print("T5", e)
+r = run(pqsafe.on_lock); print("T6", r.get("type"), r.get("locked"), asked)
+# 2. the saved key is not the chip's: nothing is locked, nothing asked
+c2 = C(); c2.write(0, b"y" * 64, erase=True); c2.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\x00"})
+c = c2; pqsafe.locked = False
+r = run(pqsafe.on_lock); print("T7", r.get("type"), asked, c.m[0xC0])
+# 3. bytes in the slot that this app didn't set up as its secret: never locked
+c3 = C(); c3.write(0, c3.random(64), erase=True)
+c = c3; pqsafe.key = pqsafe.public_key()
+r = run(pqsafe.on_lock); print("T8", r.get("type"), r.get("error"), c.m[0xC0])
+# 4. a new key: made, then locked at once
+c4 = C(); c = c4; pqsafe.key = None; pqsafe.locked = False
+r = run(pqsafe.on_make); print("T9", r.get("type"), r.get("locked"), c.m[0xC0], c.m.get(0xD1), c.log, pqsafe.locked, r.get("pk") == pqsafe.public_key())
+# 5. a chip whose slot may always be changed (no closing rule yet): the rule is set first, then the lifecycle
+c5 = C(); c5.m[0xD0] = b"\\x00"; c5.write(0, c5.random(64), erase=True); c5.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\x00"})
+c = c5; pqsafe.key = pqsafe.public_key(); pqsafe.locked = False; del c.log[:]
+r = run(pqsafe.on_lock)
+try:
+    c.write(0, b"x" * 64, erase=True); w = "written"
+except OSError as e:
+    w = str(e)
+print("T10", r.get("type"), c.log, c.m[0xC0], w)
+# 6. a secret whose derive rule would close at the lock (it works today, never after): opened first, then locked
+c6 = C(); c6.write(0, c6.random(64), erase=True); c6.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\xe1\\xfc\\x07"})
+c = c6; pqsafe.key = pqsafe.public_key(); pqsafe.locked = False; del c.log[:]
+k6 = pqsafe.key
+r = run(pqsafe.on_lock); print("T11", r.get("type"), c.log, c.m[0xC0], pqsafe.public_key() == k6)
+# 7. a slot something else fixed at 07 with a change rule that stays open: never called locked
+c7 = C(); c7.m[0xD0] = b"\\x00"; c7.write(0, c7.random(64), erase=True); c7.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\x00"}); c7.m[0xC0] = b"\\x07"
+c = c7; pqsafe.key = pqsafe.public_key(); pqsafe.locked = False
+print("T12", pqsafe.is_locked())
+r = run(pqsafe.on_lock); print("T13", r.get("type"), r.get("error"), pqsafe.locked)
+# 8. a slot with an update rule from outside (D8): not locked
+c8 = C(); c8.write(0, c8.random(64), erase=True); c8.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\x00", 0xD8: b"\\x21\\xe0\\xe8"})
+c = c8; pqsafe.key = pqsafe.public_key(); pqsafe.locked = False
+r = run(pqsafe.on_lock); print("T14", r.get("type"), r.get("error"), c.m[0xC0])
+`, 600000);
+  const T = (n) => (o.match(new RegExp(`T${n} ([^\r\n]*)`)) || [])[1] || "";
+  if (!T(14)) console.log("     it said:", JSON.stringify(o.slice(-900)));
+  check(/^False b'\\x01'/.test(T(1)), `a version 5 key: the chip says not locked (${T(1)})`);
+  check(/^refused \[\('Lock the key\?', 'hold 3 seconds', 3000\)\] b'\\x01' False/.test(T(2)), `Lock the key: it asks, with a 3 second hold; no leaves it as it was (${T(2)})`);
+  check(/^pq_lock True .*\[\[192\]\] b'\\x07' True True True/.test(T(3)), `yes: the lifecycle goes to 07, the change rule was the closing one already, the same key after (${T(3)})`);
+  check(/chip: refused/.test(T(4)) && /chip: refused/.test(T(5)), `locked: a new secret is refused, and so is making it readable (${T(4)}; ${T(5)})`);
+  check(/^pq_lock True \[\]/.test(T(6)), `asked again: already locked, no question (${T(6)})`);
+  check(/^error \[\] b'\\x01'/.test(T(7)), `the saved key isn't the chip's: an error, no question, not locked (${T(7)})`);
+  check(/^raised no secret of this app's in the chip b'\\x01'/.test(T(8)), `bytes this app didn't set up as its secret are never locked (${T(8)})`);
+  check(/^pq_key True b'\\x07' b'\\xff' .* True True/.test(T(9)), `a new key: made, read never, locked at once, the same key after (${T(9)})`);
+  check(/^pq_lock \[\[211\], \[192\]\] b'\\x07' True/.test(T(11)), `a secret whose deriving would close at the lock: opened first, then locked, the same key after (${T(11)})`);
+  check(/^False/.test(T(12)) && /^raised the chip's slot is fixed in a state this app can't lock.* False/.test(T(13)), `a slot fixed at 07 that can still be rewritten is never called locked (${T(12)}; ${T(13)})`);
+  check(/^raised the chip's slot takes updates from outside: not locked b'\\x01'/.test(T(14)), `a slot that takes updates from outside is not locked (${T(14)})`);
+  check(/^pq_lock \[\[208\], \[192\]\] b'\\x07' chip: refused/.test(T(10)), `a slot with no closing rule: the rule first, then the lifecycle; a write is refused after (${T(10)})`);
+}
+
 console.log(failed ? `${failed} FAILED` : "all checks passed");
 process.exit(failed ? 1 : 0);
