@@ -267,7 +267,7 @@ clear();
 // "tries left: 3" is the planned first step (a kept block goes back, the bundle stays). Less means words were lost.
 const low = all.split("\n").filter((x) => /pqsafe: no memory, tries left: [012]/.test(x));
 check(!low.length, `the reader never gave up a bundle for want of memory${low.length ? ": " + low.join(" | ") : ""}`);
-check(!BAD.test(all), "no memory error anywhere");
+check(!BAD.test(all.replace(/pqsafe: no memory, tries left: 3[^\n]*/g, "")), "no other memory error anywhere");
 const end = h.req({ type: "hello", id: ++id }, 8000);
 console.log(`     free heap at the end: ${end?.ram} bytes`);
 }
