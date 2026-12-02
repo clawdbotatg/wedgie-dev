@@ -197,6 +197,9 @@ const withClear = async (t) => [t, await Clear.bundle(hi.pq_clear, t.chainId, t)
   clear();
   r = sign(t, ["tap", 3300], "usdc-b", 40000, cb);
   check(atChip(r) && r.pages.length === 2, `a USDC send, read: next, then a 3.3 s hold: reached the chip (${say(r)})`);
+  r = sign(t, ["tap", 3300], "usdc-junk", 0, "00".repeat(300));
+  check(!r.got && r.pages[0]?.bg === "red", `the same with a junk bundle: a red page, never an error (${say(r)})`);
+  clear();
   r = sign(t, ["tap", 3300], "usdc-nobundle");
   check(!r.got && r.pages[0]?.bg === "red", `the same with no bundle: a red page, a tap and a 3.3 s hold don't sign (${say(r)})`);
   clear();

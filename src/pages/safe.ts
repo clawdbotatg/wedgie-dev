@@ -560,7 +560,8 @@ export function safe(main: HTMLElement) {
   const eqA = (a: string, b: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
   const isOwner = (a: string) => !!info && !!a && info.owners.some((o) => eqA(o, a));
   // signer = the wedgie's own address; signers = every address its key can own a Safe as (Instant Wallet's two too)
-  const mine = (a: string) => signers.some((s) => eqA(s, a));
+  let pqOld = "";      // /pqsafe: this key's owner contract from the first factory (Safes made before 12-01)
+  const mine = (a: string) => signers.some((s) => eqA(s, a)) || eqA(a, pqOld);
   /** The wedgie's owner slots on this Safe: one, or Instant Wallet's two (one press signs for both). */
   const ownedBy = () => (info ? info.owners.filter(mine) : []);
   const wedgieOwns = () => ownedBy().length > 0;
@@ -896,11 +897,15 @@ export function safe(main: HTMLElement) {
       const pk = await Pq.readKey(w);
       if (!pk) { noKey = true; key = null; paintWedgie(); return; }     // Make the key (the banner's button)
       noKey = false;
-      const before = signer, own = await Pq.ownerOf(view, pk);
+      const before = signer, own = Pq.ownerAt(pk);     // worked out here, never asked of a chain
+      if (pk !== pqPk) pqOld = "";
       pqPk = pk; key = { x: "0x" + pk.slice(0, 32), y: "0x" + pk.slice(32) }; signer = own; signers = [own]; onWedgie = null;
       if (!eqA(before, signer)) { rows = []; lastFind = 0; if (safeAddr && !wedgieOwns()) go(BASE); else if (listing) findAgain = true; }
       // the first Safe the factory makes for this key: Safe's service may not list it yet
-      for (const c of IDS) Pq.safeOf(view, c, pk, 0n).then(async (a) => { if (await hasCode(c, a) && !rows.some((r) => r.chain === c && eqA(r.addr, a))) { remember(c, a); if (!safeAddr && !listing) findSafes(); } }).catch(() => {});
+      const known = async (c: number, a: string) => { if (await hasCode(c, a) && !rows.some((r) => r.chain === c && eqA(r.addr, a))) { remember(c, a); if (!safeAddr && !listing) findSafes(); } };
+      for (const c of IDS) known(c, Pq.safeAt(pk, 0n)).catch(() => {});
+      // a Safe the first factory made for this key: its owner is that factory's owner contract
+      Pq.oldOwnerOf(view, pk).then((o) => { if (pk !== pqPk) return; pqOld = o; for (const c of IDS) Pq.oldSafeOf(view, c, pk, 0n).then((a) => known(c, a)).catch(() => {}); paintAll(); }).catch(() => {});
       paintAll();
       if (safeAddr) { checkDeployed(); if (info && info.real && wedgieOwns()) remember(chain, safeAddr); }
       else if (!listing && Date.now() - lastFind > 60_000) findSafes();
@@ -1196,7 +1201,7 @@ export function safe(main: HTMLElement) {
     const th = +($("c-th") as HTMLSelectElement).value;
     account = await wallet(c);
     // post-quantum: the factory makes the owner contract and a Safe it alone owns (number 0 first)
-    const first = PQ && !(await hasCode(c, await Pq.safeOf(view, c, pqPk, 0n)));
+    const first = PQ && !(await hasCode(c, Pq.safeAt(pqPk, 0n)));
     const data = PQ ? Pq.makeData(pqPk, first ? 0n : BigInt(Date.now())) : E.newSafeData(key!.x, key!.y, owners, th, BigInt(Date.now()));
     const r = await send(c, PQ ? Pq.FACTORY : E.MULTICALL3, data, say);
     const log = (r.logs || []).find((l: any) => eqA(l.address, E.SAFE_FACTORY) && l.topics[0] === E.PROXY_CREATION);
