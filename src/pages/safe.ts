@@ -189,13 +189,10 @@ function report(what: string, c: number, a: string, diffs: string[]) {
     body: JSON.stringify({ what, chain: c, safe: a, diffs: real.slice(0, 20) }) }).catch(() => {});
 }
 /** Safe's answer and the chain's, both asked: Safe's if it has one (diffs reported), else the chain's, else Safe's error. */
-async function either<T>(what: string, c: number, a: string, svc: () => Promise<T>, chain: () => Promise<T>, diff: (s: T, h: T) => string[],
-  ahead?: (s: T, h: T) => boolean): Promise<T> {
+async function either<T>(what: string, c: number, a: string, svc: () => Promise<T>, chain: () => Promise<T>, diff: (s: T, h: T) => string[]): Promise<T> {
   if (!COMPARE) { try { return await within(chain(), 20_000); } catch { return svc(); } }
   const [s, h] = await Promise.allSettled([svc(), within(chain(), 20_000)]);
   if (s.status === "fulfilled") {
-    // the chain knows something Safe's service hasn't read yet (it runs a minute or so behind): the chain's answer
-    if (h.status === "fulfilled" && ahead?.(s.value, h.value)) return h.value;
     report(what, c, a, h.status === "fulfilled" ? diff(s.value, h.value) : [`chain: ${msgOf(h.reason)}`]);
     return s.value;
   }
@@ -1409,19 +1406,14 @@ export function safe(main: HTMLElement) {
     return j;
   }
 
-  /** What happened: Safe's API (its executed transactions, and money that came in). */
+  /** What happened: what the Safe ran and money that came in, from the chain. */
   async function loadActivity(c: number, a: string, o = { bg: false, fresh: false }) {
     try {
-      const list = await either("history", c, a,
-        () => svcGet(`${api(c)}/safes/${a}/all-transactions/?executed=true&queued=false&limit=25`, { ...o, keepMs: 30 * 60_000, v: true }).then((j) => (j.results || []) as any[]),
-        // fresh (just after a sign, Refresh): the Safe's logs read now, not the kit's copy from under a minute ago.
-        // Instant Wallet shows the chain's list only, read fresh; here Safe's service still answers first (COMPARE)
-        async () => { if (o.fresh) await Hist.safeLogs(rpcOf(c), c, a, 30, true).catch(() => {}); return Hist.chainHistory(rpcOf(c), c, a, CHAINS[c].usdc); },
-        (sv, h) => Hist.diffHistory(c, sv, h, a, CHAINS[c].usdc),
-        // a send that just ran, money that just came in (Austin, 12-01: a send that ran wasn't in Activity)
-        (sv, h) => { const k = (t: any) => String(t.safeTxHash || t.txHash || t.transactionHash || "").toLowerCase(), has = new Set(sv.map(k));
-          const top = sv.reduce((m, t) => Math.max(m, Date.parse(t.executionDate || "") || 0), 0);
-          return h.some((t) => !has.has(k(t)) && (Date.parse(t.executionDate || "") || 0) > top); });
+      // The chain's own list, as Instant Wallet shows it (the same kit): a send is there the moment it has run.
+      // fresh (just after a sign, a Refresh): the new blocks read now. Safe's service only when the chain can't
+      // be read (it runs a minute or so behind: Austin, 12-01, a send that ran wasn't in Activity)
+      const list = await within(Hist.chainHistory(rpcOf(c), c, a, CHAINS[c].usdc, 25, o.fresh), 20_000).catch(() =>
+        svcGet(`${api(c)}/safes/${a}/all-transactions/?executed=true&queued=false&limit=25`, { ...o, keepMs: 30 * 60_000, v: true }).then((j) => (j.results || []) as any[]));
       if (c === chain && a === safeAddr) { activity = list; activityErr = ""; }
     } catch (e: any) {
       if (c === chain && a === safeAddr) { activity = activity || []; activityErr = e.status === 404 ? "" : e.status === 429 ? REST : "Couldn't load it just now."; }

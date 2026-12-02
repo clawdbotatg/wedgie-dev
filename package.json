@@ -39,7 +39,7 @@
     "@walletconnect/core": "^2.25.0",
     "@walletconnect/utils": "^2.25.0",
     "blo": "^2.1.1",
-    "clear-signing-safe-kit": "github:clawdbotatg/clear-signing-safe-kit#c1eb39f73bdb59ff25db683465c4e6a31cdc40bc",
+    "clear-signing-safe-kit": "github:clawdbotatg/clear-signing-safe-kit#288e2496bed96b0323ef3c23c3851fb4e3460a4f",
     "jsqr": "^1.4.0",
     "nodemailer": "^6.9.16",
     "qrcode-generator": "^1.4.4",
