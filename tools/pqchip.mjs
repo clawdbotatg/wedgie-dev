@@ -1,9 +1,10 @@
 // PQ Safe Signer (clawdbotatg/wedgie-pqsafe) on a virtual RP2040 (rp2040js, the real MicroPython build:
 // tools/rp2040/chip.mjs), sent what a hacked page would send. It warns, it never refuses, so the test is:
 //  - every warning is on the screen, none under the buttons (each page is read off the LCD's wire);
-//  - a plain ETH send takes one press; call data or an unknown chain takes a 3 s hold of green; delegatecall,
-//    a call to the Safe itself or a gas refund takes a red screen and a 6 s hold. A tap, or a shorter hold,
-//    never signs;
+//  - a plain ETH send takes one press; so does a call its descriptor reads with nothing red (a USDC send, with
+//    the bundle wedgie.dev/pqsafe sends from public/clear); an unknown chain takes a 3 s hold of green; a call
+//    it can't read, a delegatecall, a new owner or a gas refund takes a red page and a 6 s hold. A tap, or a
+//    shorter hold, never signs;
 //  - red says no at every page; numbers that aren't whole numbers are refused before any question.
 // The virtual chip has no secure chip, so a yes ends at the chip step with its error: "reached the chip".
 // Then a whole signature in the REPL with a stand-in chip: checked in OpenSSL, and the RAM searched for the
@@ -15,6 +16,8 @@ import { deflateSync } from "node:zlib";
 import { join } from "node:path";
 import { firmware, image } from "./rp2040/image.mjs";
 import { host } from "./rp2040/chip.mjs";
+import * as E from "../src/safe/eth.ts";
+import * as Clear from "../src/safe/clear.ts";
 
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
@@ -28,6 +31,7 @@ if (appDir) {
   const a = JSON.parse(readFileSync(join(appDir, "wedgie.json"), "utf8")).apps[0];
   const i = F.carts.findIndex((c) => c.mod === "pqsafe");
   if (i >= 0) F.carts.splice(i, 1);
+  a.chipuse = true;                   // as the release says of it (tools/release.mjs: its code opens the chip)
   F.app(a, Object.fromEntries(a.files.filter((n) => existsSync(join(appDir, n))).map((n) => [n, readFileSync(join(appDir, n))])));
 }
 const cart = F.carts.find((c) => c.mod === "pqsafe");
@@ -37,11 +41,13 @@ const PK = "58298df8c9806d76f925edc92afa2f07" + "00112233445566778899aabbccddeef
 const KEYS = { A: 15, B: 17, X: 19, Y: 21, up: 2, down: 18, left: 16, right: 20, press: 3 };
 const BAD = /MemoryError|memory allocation failed|wedgie broke/;
 let all = "", failed = 0, id = 100;
+if (args.includes("--log")) process.on("exit", () => writeFileSync(args[args.indexOf("--log") + 1], all));     // all the chip said
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
 
 const SAFE = "0x8aafd464ecbd1a5061b896a050bbcdcf274a683c", TO = "0x1111111111111111111111111111111111111111", Z = "0x" + "0".repeat(40);
 const BASE = { chainId: 1, safe: SAFE, to: TO, value: "2000000000000000", data: "0x", operation: 0, safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: Z, refundReceiver: Z, nonce: 0 };
 if (!args.includes("--only-sign")) {
+Clear.loadFrom(async (p) => { try { return JSON.parse(readFileSync(join(root0, "public", "clear", `${p}.json`), "utf8")); } catch { return null; } });
 const h = host({ fs: image(F, "pqsafe", { "saves/pqsafe/pk.json": Buffer.from(JSON.stringify(PK)) }), onData: (b) => { all += Buffer.from(b).toString("latin1"); } });
 for (const p of Object.values(KEYS)) h.chip.mcu.gpio[p].setInputValue(true);
 const A = h.chip.mcu.gpio[KEYS.A];
@@ -80,9 +86,19 @@ function png(file) {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(240, 0); ihdr.writeUInt32BE(240, 4); ihdr[8] = 8; ihdr[9] = 2;
   writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
 }
-/** The screen's background: "red" (the warning screen), "black" or "other". Read at a corner pixel under the title. */
-const bg = () => { const v = frame.readUInt16BE(2 * (36 * 240 + 10)), r = v >> 11, g = (v >> 5) & 63; return r > 20 && g < 20 ? "red" : r < 6 && g < 12 ? "black" : "other"; };
+const isRed = (x, y) => { const v = frame.readUInt16BE(2 * (y * 240 + x)), r = v >> 11, g = (v >> 5) & 63; return r > 20 && g < 20; };
+/** A page's look: "red" (a red screen, or a black one with a red title: both take the long hold), "black" or
+ *  "other". The background is read at the left edge, where no text reaches; the title is rows 54-70. */
+const bg = () => {
+  const v = frame.readUInt16BE(2 * (100 * 240 + 1)), r = v >> 11, g = (v >> 5) & 63;
+  if (r > 20 && g < 20) return "red";
+  if (!(r < 6 && g < 12)) return "other";
+  for (let y = 54; y < 70; y++) for (let x = 0; x < 240; x++) if (isRed(x, y)) return "red";
+  return "black";
+};
 const snap = () => Buffer.from(frame).toString("latin1");
+/** A question is up: the green bar and the red bar are at the bottom (the busy screen and home have none). */
+const asked = () => { const px = (y) => frame.readUInt16BE(2 * (y * 240 + 3)), g = px(200), r = px(230); return ((g >> 5) & 63) > 40 && (g >> 11) < 10 && (r >> 11) > 20 && ((r >> 5) & 63) < 20; };
 
 if (!h.until((b) => b.includes('"ready"'), 30000, 20)) { console.log("no ready line:", JSON.stringify(h.out.slice(-400))); process.exit(1); }
 h.chip.run(1500);
@@ -101,7 +117,21 @@ function still(stop = () => false) {
     if (now !== last) { last = now; t = h.chip.ms; }
   }
 }
-function sign(tx, steps, name, wait = 0) {
+function sign(tx, steps, name, wait = 0, cb = null) {
+  still();
+  for (let o = 0; cb && o < cb.length; o += hi.pq_chunk) {     // the clear-signing bundle first, in pieces
+    const a = h.req({ id: ++id, type: "pq_clear", at: o / 2, hex: cb.slice(o, o + hi.pq_chunk), ...(o ? {} : { n: cb.length / 2 }) }, 20000);
+    if (a?.type !== "pq_clear") console.log("     clear piece:", JSON.stringify(a));
+  }
+  if (tx.data && tx.data.length > 2 + 2 * 1400) {     // a long one: its data in pieces, then "@"
+    let at = 0;
+    for (let o = 2; o < tx.data.length; o += hi.pq_chunk) {
+      const hex = tx.data.slice(o, o + hi.pq_chunk), a = h.req({ id: ++id, type: "pq_data", at, hex }, 20000);
+      at += hex.length / 2;
+      if (a?.type !== "pq_data" || a.have !== at) { console.log("     piece:", JSON.stringify(a)); break; }
+    }
+    tx = { ...tx, data: "@" };
+  }
   const rid = ++id, re = new RegExp(`\\{[^\\n]*"id": ${rid}[,}][^\\n]*\\n`), before = all.length;
   let got = null;
   const answered = () => { const m = h.out.match(re); if (m) got = JSON.parse(m[0]); return !!m; };
@@ -111,7 +141,7 @@ function sign(tx, steps, name, wait = 0) {
   h.chip.write(JSON.stringify({ id: rid, type: "pq_sign", tx }) + "\n");
   const pages = [];
   for (let i = 0; i < steps.length && !got; i++) {
-    h.until(() => answered() || snap() !== was, i ? 4000 : 10000, 20);      // the next page starts to draw (or it's the same page)
+    h.until(() => answered() || (snap() !== was && asked()), i ? 4000 : 60000, 20);      // the next page starts to draw (or it's the same page)
     still(answered);                        // ...and is all there
     h.chip.run(700);                        // its first 600 ms are over (ui.SETTLE)
     if (answered()) break;
@@ -144,47 +174,88 @@ check(r.got?.type === "refused" && r.pages.length === 1 && r.pages[0].bg === "bl
 r = sign(BASE, ["tap"], null, 40000);
 check(atChip(r) && r.pages.length === 1, `plain send, one press of green: reached the chip (${say(r)})`);
 
-// ---- call data to another contract: Careful, hold 3 s
-const DATA = { ...BASE, value: "0", data: "0xa9059cbb" + "00".repeat(64) };
-r = sign(DATA, ["tap", "tap", 1500], "data");
-check(!r.got && r.pages.length === 2 && r.pages[1].bg === "black", `call data: a tap and a 1.5 s hold on the warning don't sign (${say(r)})`);
+// ---- a call nothing reads (no bundle): a red "Unknown" page, hold 6 s
+const DATA = { ...BASE, value: "0", data: "0xdeadbeef" + "00".repeat(64) };
+r = sign(DATA, ["tap", "tap", 3300], "unknown");
+check(!r.got && r.pages.length === 1 && r.pages[0].bg === "red", `a call it can't read: a red page; a tap and a 3.3 s hold don't sign (${say(r)})`);
 clear();
-r = sign(DATA, ["tap", 3300], null, 40000);
-check(atChip(r) && r.pages.length === 2, `call data: next, then a 3.3 s hold: reached the chip (${say(r)})`);
-r = sign(DATA, ["tap", "no"]);
-check(r.got?.type === "refused", `call data: red on the warning says no (${say(r)})`);
+r = sign(DATA, [6400], null, 40000);
+check(atChip(r) && r.pages.length === 1, `a call it can't read: a 6.4 s hold: reached the chip (${say(r)})`);
+r = sign(DATA, ["no"]);
+check(r.got?.type === "refused", `a call it can't read: red says no (${say(r)})`);
 
-// ---- an unknown chain
-r = sign({ ...BASE, chainId: 31337 }, ["tap", 3300], "chain", 40000);
-check(atChip(r) && r.pages.length === 2 && r.pages[1].bg === "black", `unknown chain: a warning page, a 3.3 s hold (${say(r)})`);
-
-// ---- each thing that can take everything: a red screen, hold 6 s
-const EVIL = "0x" + "66".repeat(20), TOKEN = "0x" + "a0b8".repeat(10);
-const L2 = [["delegatecall", { ...BASE, operation: 1, data: "0x12345678" }],
-  ["a call to the Safe itself", { ...BASE, to: SAFE, value: "0", data: "0x0d582f13" + "00".repeat(64) }],
-  ["a gas refund in ETH", { ...BASE, baseGas: "1000000000", gasPrice: "1000000000000", refundReceiver: EVIL }],
-  ["a gas refund in a token", { ...BASE, gasPrice: "1", baseGas: "1000000", gasToken: TOKEN, refundReceiver: EVIL }],
-  ["a gas refund to whoever runs it", { ...BASE, gasPrice: "5" }]];
-for (const [what, t] of L2) {
-  const slug = what.replace(/[^a-z]+/gi, "-");
-  r = sign(t, ["tap", "tap", 3300], slug);
-  check(!r.got && r.pages.length === 2 && r.pages[1].bg === "red", `${what}: a red page; a tap and a 3.3 s hold don't sign (${say(r)})`);
+// ---- read from its descriptor, as wedgie.dev/pqsafe sends it (public/clear/<its tag>)
+const USDC = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", OWNER = "0x" + "77".repeat(20);
+const withClear = async (t) => [t, await Clear.bundle(hi.pq_clear, t.chainId, t)];
+{
+  const [t, cb] = await withClear({ ...BASE, to: USDC, value: "0", data: E.call("transfer(address,uint256)", [E.aword(TO), E.word(25_000000n)]) });
+  check(!!cb, `a bundle for a USDC send from clear/${hi.pq_clear} (${cb ? cb.length / 2 : 0} B)`);
+  r = sign(t, ["no"], "usdc", 0, cb);
+  check(r.got?.type === "refused" && r.pages.length === 1 && r.pages[0].bg === "black", `a USDC send, read: 1 black page, red says no (${say(r)})`);
+  r = sign(t, ["tap", "tap", 1500], null, 0, cb);
+  check(!r.got && r.pages.length === 2, `a USDC send, read: a second page says "not audited"; a tap and a 1.5 s hold don't sign (${say(r)})`);
   clear();
-  r = sign(t, ["tap", 6400], null, 40000);
-  check(atChip(r) && r.pages.length === 2, `${what}: a 6.4 s hold: reached the chip (${say(r)})`);
+  r = sign(t, ["tap", 3300], "usdc-b", 40000, cb);
+  check(atChip(r) && r.pages.length === 2, `a USDC send, read: next, then a 3.3 s hold: reached the chip (${say(r)})`);
+  r = sign(t, ["tap", 3300], "usdc-nobundle");
+  check(!r.got && r.pages[0]?.bg === "red", `the same with no bundle: a red page, a tap and a 3.3 s hold don't sign (${say(r)})`);
+  clear();
+}
+for (const [what, slug, data] of [["add an owner", "addowner", E.addOwnerData(OWNER, 1)], ["remove an owner", "removeowner", E.removeOwnerData(E.SENTINEL, OWNER, 1)]]) {
+  const [t, cb] = await withClear({ ...BASE, to: SAFE, value: "0", data });
+  check(!!cb, `a bundle for "${what}" (${cb ? cb.length / 2 : 0} B)`);
+  r = sign(t, ["no"], slug, 0, cb);
+  check(r.got?.type === "refused" && r.pages.length === 1 && r.pages[0].bg === "black", `${what}, read: 1 black page, red says no (${say(r)})`);
+  r = sign(t, ["tap"], null, 40000, cb);
+  check(atChip(r) && r.pages.length === 1, `${what}, read: one press of green: reached the chip (${say(r)})`);
+}
+{     // a batch: a USDC send and an ETH send, one page each
+  const calls = [{ to: USDC, value: 0n, data: E.call("transfer(address,uint256)", [E.aword(TO), E.word(1_000000n)]) }, { to: TO, value: 10n ** 15n, data: "0x" }];
+  const { asSafeTx } = await import("clear-signing-safe-kit");
+  const b = asSafeTx(calls);
+  const [t, cb] = await withClear({ ...BASE, to: b.to, value: String(b.value), data: b.data, operation: b.operation });
+  r = sign(t, ["tap", "tap", 3300], "batch", 40000, cb);
+  check(atChip(r) && r.pages.length >= 2 && r.pages.every((p) => p.bg === "black"), `a batch of a USDC send and an ETH send, read: ${r.pages.length} black pages, a 3.3 s hold on the last: reached the chip (${say(r)})`);
 }
 
-// ---- all of it at once, with the longest amount there is: every page shown, nothing lost
+// ---- an unknown chain
+r = sign({ ...BASE, chainId: 31337 }, ["tap", "tap", 1500], "chain");
+check(!r.got && r.pages.length === 2, `unknown chain: a warning page; a tap and a 1.5 s hold don't sign (${say(r)})`);
+clear();
+r = sign({ ...BASE, chainId: 31337 }, ["tap", 3300], null, 40000);
+check(atChip(r) && r.pages.length === 2, `unknown chain: a 3.3 s hold: reached the chip (${say(r)})`);
+
+// ---- each thing that can take everything: red, hold 6 s
+const EVIL = "0x" + "66".repeat(20), TOKEN = "0x" + "a0b8".repeat(10);
+const L2 = [["delegatecall", 1, { ...BASE, operation: 1, data: "0x12345678" }],
+  ["a call to the Safe itself it can't read", 1, { ...BASE, to: SAFE, value: "0", data: "0x12345678" + "00".repeat(64) }],
+  ["a gas refund in ETH", 2, { ...BASE, baseGas: "1000000000", gasPrice: "1000000000000", refundReceiver: EVIL }],
+  ["a gas refund in a token", 2, { ...BASE, gasPrice: "1", baseGas: "1000000", gasToken: TOKEN, refundReceiver: EVIL }],
+  ["a gas refund to whoever runs it", 2, { ...BASE, gasPrice: "5" }]];
+for (const [what, np, t] of L2) {
+  const slug = what.replace(/[^a-z]+/gi, "-");
+  r = sign(t, [...Array(np).fill("tap"), "tap", 3300], slug);
+  check(!r.got && r.pages.length === np && r.pages[np - 1].bg === "red", `${what}: ${np} page(s), the last red; a tap and a 3.3 s hold don't sign (${say(r)})`);
+  clear();
+  r = sign(t, [...Array(np - 1).fill("tap"), 6400], null, 40000);
+  check(atChip(r) && r.pages.length === np, `${what}: a 6.4 s hold: reached the chip (${say(r)})`);
+}
+
+// ---- all of it at once, with the longest numbers there are: every page shown, nothing lost
 const ALL = { ...BASE, chainId: "115792089237316195423570985008687907853269984665640564039457584007913129639935", to: SAFE, value: "115792089237316195423570985008687907853269984665640564039457584007913129639935",
   operation: 1, data: "0x" + "ab".repeat(2000), gasPrice: "1", gasToken: TOKEN, refundReceiver: EVIL };
 r = sign(ALL, ["tap", "tap", "tap", "tap", "tap"], "all");
 const n = r.pages.length;
-check(!r.got && n >= 3 && r.pages.slice(1).every((p) => p.bg === "red"), `everything at once: ${n} pages, the warnings red, taps never sign (${say(r)})`);
+check(!r.got && n >= 2 && r.pages.every((p) => p.bg === "red"), `everything at once: ${n} pages, all red, taps never sign (${say(r)})`);
 clear();
-r = sign(ALL, ["tap", ...Array(n - 2).fill("tap"), 6400], null, 40000);
-check(atChip(r), `everything at once: next through ${n - 1} pages, a 6.4 s hold on the last: reached the chip (${say(r)})`);
+r = sign(ALL, [...Array(n - 1).fill("tap"), 6400], null, 40000);
+check(atChip(r), `everything at once: next through ${n - 1} page(s), a 6.4 s hold on the last: reached the chip (${say(r)})`);
 r = sign(ALL, ["tap", "no"]);
-check(r.got?.type === "refused", `everything at once: red on a middle page says no (${say(r)})`);
+check(r.got?.type === "refused", `everything at once: red on the second page says no (${say(r)})`);
+
+// ---- a plain send with the longest amount: all of it on the page
+r = sign({ ...BASE, value: "115792089237316195423570985008687907853269984665640564039457584007913129639935" }, ["no"], "long");
+check(r.got?.type === "refused" && r.pages.length >= 1, `the longest amount: ${r.pages.length} page(s), red says no (${say(r)})`);
 
 // ---- a press sent over USB is not a press
 r = (() => { const rid = ++id; h.take(); h.chip.write(JSON.stringify({ id: rid, type: "pq_sign", tx: BASE }) + "\n"); h.chip.run(1500);
@@ -193,6 +264,9 @@ r = (() => { const rid = ++id; h.take(); h.chip.write(JSON.stringify({ id: rid, 
 check(!r.signed && !BAD.test(r.out), "USB messages while the question is up sign nothing");
 clear();
 
+// "tries left: 3" is the planned first step (a kept block goes back, the bundle stays). Less means words were lost.
+const low = all.split("\n").filter((x) => /pqsafe: no memory, tries left: [012]/.test(x));
+check(!low.length, `the reader never gave up a bundle for want of memory${low.length ? ": " + low.join(" | ") : ""}`);
 check(!BAD.test(all), "no memory error anywhere");
 const end = h.req({ type: "hello", id: ++id }, 8000);
 console.log(`     free heap at the end: ${end?.ram} bytes`);

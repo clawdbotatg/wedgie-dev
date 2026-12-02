@@ -5,6 +5,7 @@
 import * as W from "../serial/wedgies";
 import * as E from "./eth";
 import { firmwareManifest, installCore, takeOver, useApp } from "../serial/install";
+import * as Clear from "./clear";
 
 /** This page is /pqsafe (set once: /safe and /pqsafe are separate page loads). */
 export const PQ = typeof location !== "undefined" && /^\/pqsafe(\/|$)/.test(location.pathname);
@@ -13,8 +14,8 @@ export const FACTORY = "0xc7bdA0EF354ff3F547c0DFa15Cd56cfdD6746f62";
 export const PQ_IDS = [1, 8453];
 export const APP = "pqsafe";
 const SIG = 17088;          // SLH-DSA-SHA2-128f
-/** The most call data PQ Safe Signer reads (hex chars): a pq_sign is one USB line. */
-const MAX_DATA = 4000;
+/** The most call data PQ Safe Signer takes (bytes), and the most a pq_sign line carries itself: more goes ahead in pieces. */
+const MAX_DATA = 8000, LINE_DATA = 1400;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const b16 = (h: string) => E.cat(E.bytes("0x" + h), new Uint8Array(16));
@@ -68,20 +69,47 @@ export async function install(w: W.Wedgie, say: (s: string, pct?: number) => voi
 }
 
 /**
- * The wedgie shows the transaction (it works out the Safe transaction hash itself), signs on green. The
+ * The wedgie shows the transaction (it works out the Safe transaction hash itself), signs on green. What the
+ * transaction does it reads as Safe Signer does: from the ERC-7730 descriptors sent ahead (the same bundle /safe
+ * sends, from /clear/<the tag its app trusts>), each proven against roots built into the app. The
  * signature is checked in this browser before it's used. Returns it as a Safe contract signature (the
  * owner contract, where its bytes start, type 0, then the bytes), the way Safe's API keeps one.
  */
 export async function sign(w: W.Wedgie, chain: number, safe: string, t: E.SafeTx, pk: string, owner: string, say: (s: string, pct?: number) => void) {
   const data = t.data || "0x";
-  if (data.length - 2 > MAX_DATA) throw new Error("This transaction is too big for PQ Safe Signer yet.");
+  if ((data.length - 2) / 2 > MAX_DATA) throw new Error(`This transaction is too big for a wedgie (${(data.length - 2) / 2} bytes; it takes up to ${MAX_DATA}).`);
   const hash = E.safeTxHash(chain, safe, t);
   const tx = { chainId: chain, safe, to: t.to, value: String(t.value), data, operation: +t.operation, safeTxGas: String(t.safeTxGas), baseGas: String(t.baseGas),
     gasPrice: String(t.gasPrice), gasToken: t.gasToken, refundReceiver: t.refundReceiver, nonce: +t.nonce };
   let sigHex = "";
   const m = await W.withRepl(w, async (r) => {
     r.onLine = (tag, v) => { if (tag === "sig") { sigHex += v; say("Signing. About 10 seconds.", Math.min(99, (sigHex.length / 2 / SIG) * 100)); } };
-    try { return await r.request({ type: "pq_sign", tx }, 300000); } finally { r.onLine = null; }
+    const hi = await r.request({ type: "hello" }, 6000).catch(() => null);
+    const step = Math.min(+hi?.pq_chunk || 0, 2000);     // hex chars per piece; 0: an app from before version 4
+    const pieces = async (type: string, hex: string, first: object) => {
+      for (let at = 0; at < hex.length; at += step) {
+        const a = await r.request({ type, at: at / 2, ...(at ? {} : first), hex: hex.slice(at, at + step) }, 20000);
+        if (a?.type !== type) throw new Error(`Your wedgie didn't take the transaction: ${a?.error || a?.type || "no answer"}`);
+      }
+    };
+    if (step && typeof hi.pq_clear === "string") {
+      // a newer clear-review round than it saved: robot-checked descriptors then don't read "not audited"
+      try {
+        const l = await fetch("/clear/review/latest.json", { cache: "no-cache" }).then((x) => x.json());
+        if (l?.round > (+hi.pq_review || 0)) {
+          const a = await r.request({ type: "pq_review", ...(await fetch(`/clear/review/${l.round}/round.json`).then((x) => x.json())) }, 30000);
+          if (a?.type === "pq_review" && typeof a.round === "number") hi.pq_review = a.round;
+        }
+      } catch { /* the round it has, or none */ }
+      const cb = await Clear.bundle(hi.pq_clear, chain, { to: t.to, data, operation: +t.operation, safe }, +hi.pq_review || 0).catch(() => null);
+      if (cb) await pieces("pq_clear", cb, { n: cb.length / 2 });
+    }
+    let send = tx;
+    if ((data.length - 2) / 2 > LINE_DATA) {
+      if (!step) { if ((data.length - 2) / 2 > 2000) throw new Error("This transaction is too big for your wedgie's PQ Safe Signer. Update it, then try again."); }
+      else { await pieces("pq_data", data.slice(2), {}); send = { ...tx, data: "@" }; }
+    }
+    try { return await r.request({ type: "pq_sign", tx: send }, 300000); } finally { r.onLine = null; }
   });
   if (m.type === "refused") throw new Error("The wedgie said no.");
   if (m.type !== "pq_sig") throw new Error(m.error || "The wedgie didn't sign.");
