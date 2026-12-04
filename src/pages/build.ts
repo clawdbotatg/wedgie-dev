@@ -339,8 +339,8 @@ export async function build(main: HTMLElement) {
           .map(([f, t]) => `<a class="btn btn-xs" href="${CASE}${f}" download>${t}</a>`).join("")}</div></li>
       <li><b>Put it together</b> <span>${picked.length ? `Wedge the wires in, then the ${picked.length > 1 ? "boards" : "board"}, then the case.` : "Plug the Pico into the hat, then snap the case on. Skip the chip steps."}</span>
         <div class="buy"><a class="btn btn-xs" href="/assemble">Assembly guide</a><a class="btn btn-xs" href="/assemble/3d">In 3D</a></div></li>
-      <li><b>Put ${esc(cart?.name || b.app)} on it</b> <span>Plug it in, tap Connect at the top, open your wedgie, and tap ${esc(cart?.name || b.app)}. It gets the latest firmware too.</span>
-        <div class="buy"><a class="btn btn-xs" href="/connect">Connect</a></div></li>`;
+      <li><b>Put ${esc(cart?.name || b.app)} on it</b> <span>Plug it in. A new build has no firmware yet: go to Reset and follow the steps. Then tap Connect at the top, open your wedgie, and tap ${esc(cart?.name || b.app)}.</span>
+        <div class="buy"><a class="btn btn-xs" href="/reset">Reset</a><a class="btn btn-xs" href="/connect">Connect</a></div></li>`;
     paintDevice();
   }
 
