@@ -6,6 +6,7 @@
       "about": "A test: sign Safe transactions with a post-quantum key (SLH-DSA). Small money only. Use it at wedgie.dev/pqsafe.",
       "files": [
         "pqsafe.mpy",
+        "pqsafe_addr.mpy",
         "pqsafe_read.mpy",
         "pqsafe_7730.mpy",
         "pqsafe_8362.mpy",
@@ -18,7 +19,7 @@
         "pqsafe_keccak.py",
         "pqsafe_slh.mpy"
       ],
-      "version": "6",
+      "version": "7",
       "entry": "run",
       "fw": "0.3.85",
       "usb": true,

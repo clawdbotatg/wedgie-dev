@@ -29,8 +29,9 @@ fe650ebf283f78aab917848e5a383a3ef0f7ed168fbe7e0511816a83170789b0  jiro_app.mpy
 df608681fbe81de3d918c0d12f11455031ba08658865a5765369764d5d93847e  jiro_levels.bin
 @app  {"mod":"keypad","name":"Keypad","entry":"run","files":["keypad.py"]}
 0cf9561df639b610056d896dbf503f37d4df3c1ef59eab58dfd3118913be23aa  keypad.py
-@app  {"mod":"pqsafe","name":"PQ Safe Signer","entry":"run","usb":true,"chipuse":true,"files":["pqsafe.mpy","pqsafe_read.mpy","pqsafe_7730.mpy","pqsafe_8362.mpy","pqsafe_book.mpy","pqsafe_wire.mpy","pqsafe_roots.py","pqsafe_icons.py","pqsafe_icons.bin","pqsafe_blockie.py","pqsafe_keccak.py","pqsafe_slh.mpy"]}
-6db7492131ae7709e8a36e934c5ca829767eaf3240e42c93c3abe128be446967  pqsafe.mpy
+@app  {"mod":"pqsafe","name":"PQ Safe Signer","entry":"run","usb":true,"chipuse":true,"files":["pqsafe.mpy","pqsafe_addr.mpy","pqsafe_read.mpy","pqsafe_7730.mpy","pqsafe_8362.mpy","pqsafe_book.mpy","pqsafe_wire.mpy","pqsafe_roots.py","pqsafe_icons.py","pqsafe_icons.bin","pqsafe_blockie.py","pqsafe_keccak.py","pqsafe_slh.mpy"]}
+4549979b89dc7478cd1d08b2d478a8bb7efadab5ca0ce84f75b34e91324a6573  pqsafe.mpy
+a069ddc839d80a3f33ac33473c161627e8fc5b94672200c1c7e7e80d330e892d  pqsafe_addr.mpy
 121c5182a0515bcbfcba4505a00dd6a62b34b8b5394d71712787f60b5104856c  pqsafe_read.mpy
 135bd6907688c9ad780beefb88ce34341313afab28243494bcc0c44831c02e27  pqsafe_7730.mpy
 61c56ab7f4ec85d98c3fb636b97d0d9b641bfdfb04cf49399f119e1fdcf7b759  pqsafe_8362.mpy
