@@ -374,6 +374,12 @@ pqsafe.on_sign(1, dict(T))
 print("B1", out[-1].get("type"), out[-1].get("error"))
 pqsafe.find_owner()
 print("O1", pqsafe.owner)
+fc, an = pqsafe.find_curve, pqsafe._answer
+pqsafe.find_curve = lambda make=False: "none"
+pqsafe._answer = lambda *a, **k: False
+pqsafe.on_make(9)
+print("MK", out[-1].get("type"), out[-1].get("curve_error"))
+pqsafe.find_curve, pqsafe._answer = fc, an
 pqsafe.curve = {"x": "${curve.x}", "y": "${curve.y}"}
 pqsafe.owner = None
 pqsafe.find_owner()
@@ -397,6 +403,7 @@ print("FREE", gc.mem_free())
   if (!T("B2")) console.log("     it said:", JSON.stringify(o.replace(/@sig "[0-9a-f]+"\r?\n/g, "").slice(-900)));
   check(/^error this wedgie has no second key yet/.test(T("B1")), `both keys asked of a wedgie with one: an error, nothing signed (${T("B1")})`);
   check(!!pk && T("O1") === A.ownerAt(pk), `one key: the wedgie's owner address is the page's (${T("O1")})`);
+  check(T("MK") === "pq_key refused", `'Add the chip key?' draws (it fits the screen), and a no makes no key (${T("MK")})`);
   check(!!pk && T("O2") === both, `both keys: the wedgie's owner address is the page's (${T("O2")})`);
   check(T("DG") === Buffer.from(dg).toString("hex"), `the chip is handed the WebAuthn message of the Safe tx hash (${T("DG").slice(0, 16)}...)`);
   const want = pk ? A.slhHash(BASE.chainId, both, hash) : "";
