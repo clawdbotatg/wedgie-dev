@@ -17,9 +17,10 @@
         "pqsafe_icons.bin",
         "pqsafe_blockie.py",
         "pqsafe_keccak.py",
+        "pqsafe_key.mpy",
         "pqsafe_slh.mpy"
       ],
-      "version": "7",
+      "version": "8",
       "entry": "run",
       "fw": "0.3.85",
       "usb": true,
