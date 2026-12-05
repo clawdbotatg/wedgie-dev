@@ -79,7 +79,7 @@ const PAGE = `
   <li>The wedgie shows each transaction in words, the way Safe Signer does. Then it signs, in about 20 seconds.</li>
   <li>A contract checks the 17 KB signature on chain. A send costs about 2.75M gas.</li>
   <li>The key's secret is locked in the secure chip for good.</li>
-  <li><b>Soon: two keys.</b> The chip's own P-256 key signs too, and the Safe needs both. The post-quantum key has to pass through the wedgie's memory to sign, so bad firmware could copy it. The chip's key can't be copied. With both, a copy moves nothing without the wedgie, and a mistake in our post-quantum check can't lose money while P-256 holds. ${out(PQ + "/blob/both/contracts/src/BothSigner.sol", "The contract")} is written and tested, not live yet.</li>
+  <li><b>Soon: two keys.</b> The chip's own P-256 key signs too, and the Safe needs both. The post-quantum key has to pass through the wedgie's memory to sign, so bad firmware could copy it. The chip's key can't be copied. With both, a copy moves nothing without the wedgie, and a mistake in our post-quantum check can't lose money while P-256 holds. ${out(PQ + "/blob/master/contracts/src/BothSigner.sol", "The contract")} is on Ethereum and Base. The wedgie app that uses it is not out yet. Not reviewed yet.</li>
   <li>The signer works every part out twice and compares. A glitch can't make it sign something wrong.</li>
   <li>The signer and the contract both give NIST's test answers, byte for byte.</li>
   <li>A model (Claude Mythos) reviewed it three times. ${out(PQ + "/blob/master/PLAN-AUDIT.md", "What it found and what was done")}.</li>
