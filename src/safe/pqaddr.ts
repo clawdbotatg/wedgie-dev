@@ -29,3 +29,36 @@ const initializer = (owner: string) => E.call("setup(address[],uint256,address,b
   [E.dynAddrs([owner]), E.word(1), E.word(0), E.dynBytes("0x"), E.aword(E.FALLBACK_HANDLER), E.word(0), E.word(0), E.word(0)]);
 /** Where the factory puts this key's Safe number n (the same on every chain). old: the first factory's. */
 export const safeAt = (pk: string, n: bigint, old = false) => E.proxyAddress(E.SAFE_FACTORY, SAFE_PROXY_CODE, E.SAFE_L2, initializer(ownerAt(pk, old)), n);
+
+// ---- the owner that needs both keys (wedgie-pq BothSigner, 12-05): the chip's P-256 key and the SLH-DSA key ----
+// No address depends on a factory of ours: the SlhSigner and the BothSigner are where the deterministic deployer
+// puts them (salt 0), the P-256 signer where Safe's passkey factory does (E.signerAddress), the Safe where Safe's
+// factory does. BOTH_FACTORY only makes them in one transaction. PQ Safe Signer works the same owner out on the
+// wedgie (pqsafe_addr.py both).
+/** The deterministic deployer (Arachnid's): data = salt, creation code. The same address on every chain. */
+export const DEPLOYER = "0x4e59b44847b379578588920cA78FbF26c0B4956C";
+/** BothSafeFactory, where the deterministic deployer puts it. Not there until someone deploys it. */
+export const BOTH_FACTORY = "0xAFC14d51bf3aCf40c3c33409eB29e6265E24729b";
+/** BothSigner's creation code (keccak d1873421...9945, pinned in wedgie-pq's Pin.t.sol). */
+const BOTH_CODE = "0x60c03461008757601f6107f838819003918201601f19168301916001600160401b0383118484101761008b57808492604094855283398101031261008757610052602061004b8361009f565b920161009f565b9060805260a05260405161074490816100b48239608051818181610166015261051c015260a05181818160f8015261055b0152f35b5f80fd5b634e487b7160e01b5f52604160045260245ffd5b51906001600160a01b03821682036100875756fe60806040526004361015610011575f80fd5b5f3560e01c80631626ba7e1461030d57806320c13b0b14610205578063258ae582146101e257806352a9674b1461018a5780637165485d1461011c57806387f1c8d6146100ae57638e81df0314610066575f80fd5b346100aa5760207ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc3601126100aa5760206100a260043561057f565b604051908152f35b5f80fd5b346100aa575f7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc3601126100aa57602060405173ffffffffffffffffffffffffffffffffffffffff7f0000000000000000000000000000000000000000000000000000000000000000168152f35b346100aa575f7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc3601126100aa57602060405173ffffffffffffffffffffffffffffffffffffffff7f0000000000000000000000000000000000000000000000000000000000000000168152f35b346100aa575f7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc3601126100aa5760206040517f1cc5aff5f16cbaebd16e1a5896134bf4a78dd2f0b7c8a9b9560e9eeef201c6868152f35b346100aa5760206101fb6101f53661037c565b916104ca565b6040519015158152f35b346100aa5760407ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc3601126100aa5760043567ffffffffffffffff81116100aa5761025490369060040161034e565b906024359167ffffffffffffffff83116100aa5761028661027c61029294369060040161034e565b9390923691610476565b602081519101206104ca565b156102e55760207f20c13b0b000000000000000000000000000000000000000000000000000000005b7fffffffff0000000000000000000000000000000000000000000000000000000060405191168152f35b60207fffffffff000000000000000000000000000000000000000000000000000000006102bb565b346100aa5761031e6101f53661037c565b156102e5576040517f1626ba7e000000000000000000000000000000000000000000000000000000008152602090f35b9181601f840112156100aa5782359167ffffffffffffffff83116100aa57602083818601950101116100aa57565b9060407ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc8301126100aa57600435916024359067ffffffffffffffff82116100aa576103ca9160040161034e565b9091565b90601f7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0910116810190811067ffffffffffffffff82111761040f57604052565b7f4e487b71000000000000000000000000000000000000000000000000000000005f52604160045260245ffd5b67ffffffffffffffff811161040f57601f017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe01660200190565b9291926104828261043c565b9161049060405193846103ce565b8294818452818301116100aa578281602093845f960137010152565b9080601f830112156100aa578160206104c793359101610476565b90565b9181016040828203126100aa57813567ffffffffffffffff81116100aa57816104f49184016104ac565b9160208101359167ffffffffffffffff83116100aa576105409261051892016104ac565b91837f00000000000000000000000000000000000000000000000000000000000000006105d0565b918261054b57505090565b6104c792506105599061057f565b7f00000000000000000000000000000000000000000000000000000000000000006105d0565b60405160208101917f1cc5aff5f16cbaebd16e1a5896134bf4a78dd2f0b7c8a9b9560e9eeef201c68683524660408301523060608301526080820152608081526105ca60a0826103ce565b51902090565b919091803b1561073d575f926020610689608486957fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0601f604051958693818501987f1626ba7e000000000000000000000000000000000000000000000000000000008a526024860152604060448601528051918291826064880152018686015e898582860101520116810103017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe081018352826103ce565b51915afa3d15610736573d61069d8161043c565b906106ab60405192836103ce565b81523d5f602083013e5b8161072a575b816106c4575090565b7f1626ba7e0000000000000000000000000000000000000000000000000000000091506020815191015190602081106106fc57501490565b7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9060200360031b1b161490565b805160201491506106bb565b60606106b5565b5050505f9056";
+/** keccak256("wedgie-pq BothSigner v1"). */
+const BOTH_DOMAIN = "0x1cc5aff5f16cbaebd16e1a5896134bf4a78dd2f0b7c8a9b9560e9eeef201c686";
+/** The chip's P-256 key: x and y, "0x" and 64 hex each. */
+export type Curve = { x: string; y: string };
+const isCurve = (c: Curve) => /^0x[0-9a-fA-F]{64}$/.test(c?.x || "") && /^0x[0-9a-fA-F]{64}$/.test(c?.y || "");
+/** The SLH-DSA key's signer as the owner that needs both names it (not the one FACTORY makes: another address). */
+export const slhAt = (pk: string) => {
+  if (!/^[0-9a-f]{64}$/.test(pk)) throw new Error("Not a post-quantum public key.");
+  return create2(DEPLOYER, new Uint8Array(32), E.cat(E.bytes(SIGNER_CODE), ...keyArgs(pk)));
+};
+/** The owner contract that needs both keys (the same on every chain). */
+export const bothAt = (pk: string, c: Curve) => {
+  if (!isCurve(c)) throw new Error("Not a P-256 public key.");
+  return create2(DEPLOYER, new Uint8Array(32), E.cat(E.bytes(BOTH_CODE), E.aword(E.signerAddress(c.x, c.y)), E.aword(slhAt(pk))));
+};
+/** Where these keys' Safe number n is (the same on every chain). */
+export const bothSafeAt = (pk: string, c: Curve, n: bigint) => E.proxyAddress(E.SAFE_FACTORY, SAFE_PROXY_CODE, E.SAFE_L2, initializer(bothAt(pk, c)), n);
+/** What the SLH-DSA key signs for a Safe tx hash when the owner needs both (BothSigner.slhHash). */
+export const slhHash = (chain: number, both: string, hash: string) => E.hex(E.keccak256(E.cat(E.bytes(BOTH_DOMAIN), E.word(chain), E.aword(both), E.bytes(hash))));
+/** BothSafeFactory's arguments for the two keys: x, y, PK.seed, PK.root, fast = true. */
+export const bothArgs = (pk: string, c: Curve) => [E.word(c.x), E.word(c.y), ...keyArgs(pk)];

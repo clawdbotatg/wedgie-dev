@@ -1,16 +1,19 @@
 // The post-quantum side of /safe (wedgie.dev/pqsafe): the same page, but the wedgie runs PQ Safe Signer
 // (clawdbotatg/wedgie-pqsafe) and its key is an SLH-DSA-SHA2-128f key. That key owns a Safe through an owner
 // contract (clawdbotatg/wedgie-pq contracts/src/SlhSigner.sol) that checks the 17 KB signature on chain.
+// From app version 8 the chip's P-256 key signs too and the owner is BothSigner.sol: it needs both, so a
+// copied SLH-DSA key or a fault in its check moves nothing without the chip. Older Safes swap their owner once.
 // A test: the contracts are not audited. The plan: /pq.
 import * as W from "../serial/wedgies";
 import * as E from "./eth";
 import { firmwareManifest, installCore, takeOver, useApp } from "../serial/install";
 import * as Clear from "./clear";
-import { keyArgs } from "./pqaddr";
+import { keyArgs, bothAt, bothArgs, slhHash, type Curve } from "./pqaddr";
 
 /** This page is /pqsafe (set once: /safe and /pqsafe are separate page loads). */
 export const PQ = typeof location !== "undefined" && /^\/pqsafe(\/|$)/.test(location.pathname);
-export { FACTORY, OLD_FACTORY, ownerAt, safeAt } from "./pqaddr";
+export { FACTORY, OLD_FACTORY, ownerAt, safeAt, BOTH_FACTORY, bothAt, bothSafeAt } from "./pqaddr";
+export type { Curve } from "./pqaddr";
 export const PQ_IDS = [1, 8453];
 export const APP = "pqsafe";
 const SIG = 17088;          // SLH-DSA-SHA2-128f
@@ -21,6 +24,29 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** make(): the owner contract (if it isn't there yet) and a Safe it alone owns, in one transaction. */
 export const makeData = (pk: string, n: bigint) => E.call("make(bytes16,bytes16,bool,uint256)", [...keyArgs(pk), E.word(n)]);
 
+/** make() on BothSafeFactory: the three signer contracts (those not there yet) and a Safe that needs both keys. */
+export const makeBothData = (pk: string, c: Curve, n: bigint) => E.call("make(uint256,uint256,bytes16,bytes16,bool,uint256)", [...bothArgs(pk, c), E.word(n)]);
+/** ensure(): the three signer contracts alone, for a Safe that is about to swap its owner for the one that needs both. */
+export const ensureData = (pk: string, c: Curve) => E.call("ensure(uint256,uint256,bytes16,bytes16,bool)", bothArgs(pk, c));
+
+/** Each wedgie's second key, the chip's own P-256 key (PQ Safe Signer 8): with it a Safe's owner needs both.
+ *  null: the wedgie has none yet. undefined: an app from before version 8, which signs with one key. */
+export const curves = new WeakMap<W.Wedgie, Curve | null | undefined>();
+const sawCurve = (w: W.Wedgie, m: any) => {
+  const c = m?.curve, ok = /^0x[0-9a-fA-F]{64}$/.test(c?.x || "") && /^0x[0-9a-fA-F]{64}$/.test(c?.y || "");
+  curves.set(w, m && "curve" in m ? (ok ? { x: c.x.toLowerCase(), y: c.y.toLowerCase() } : null) : undefined);
+};
+/** The wedgie asks "Add the chip key?" and makes its P-256 key on green (or takes up Safe Signer's, with no question). */
+export async function addCurve(w: W.Wedgie): Promise<Curve> {
+  const m = await W.withRepl(w, (r) => r.request({ type: "pq_make" }, 200000));
+  if (m.type === "refused" || m.curve_error === "refused") throw new Error("The wedgie said no.");
+  if (m.type !== "pq_key") throw new Error(m.error || "The wedgie didn't answer.");
+  sawCurve(w, m);
+  const c = curves.get(w);
+  if (!c) throw new Error(m.curve_error || "The wedgie made no second key. Update PQ Safe Signer, then try again.");
+  return c;
+}
+
 /** Is each wedgie's key locked in its chip for good? What its app said last (true, false; undefined: an app
  *  from before version 6, which can't lock). */
 export const locked = new WeakMap<W.Wedgie, boolean | undefined>();
@@ -28,7 +54,7 @@ const sawLock = (w: W.Wedgie, m: any) => locked.set(w, typeof m?.locked === "boo
 /** Its public key (64 hex: PK.seed, PK.root), or "" when it has made none yet. */
 export async function readKey(w: W.Wedgie): Promise<string> {
   const m = await W.withRepl(w, (r) => r.request({ type: "pq_key" }, 6000));
-  sawLock(w, m);
+  sawLock(w, m); sawCurve(w, m);
   return /^[0-9a-f]{64}$/.test(m?.pk || "") ? m.pk : "";
 }
 /** A key from before version 6: the wedgie asks "Lock the key?" (hold green 3 seconds) and locks its secret in
@@ -44,7 +70,7 @@ export async function makeKey(w: W.Wedgie): Promise<string> {
   const m = await W.withRepl(w, (r) => r.request({ type: "pq_make" }, 200000));
   if (m.type === "refused") throw new Error("The wedgie said no.");
   if (m.type !== "pq_key" || !/^[0-9a-f]{64}$/.test(m.pk || "")) throw new Error(m.error || "The wedgie gave no key.");
-  sawLock(w, m);
+  sawLock(w, m); sawCurve(w, m);
   return m.pk;
 }
 
@@ -83,8 +109,12 @@ export async function install(w: W.Wedgie, say: (s: string, pct?: number) => voi
  * sends, from /clear/<the tag its app trusts>), each proven against roots built into the app. The
  * signature is checked in this browser before it's used. Returns it as a Safe contract signature (the
  * owner contract, where its bytes start, type 0, then the bytes), the way Safe's API keeps one.
+ * curve, and an owner that is this wedgie's BothSigner: the wedgie signs with both keys. Its P-256 key signs the
+ * Safe tx hash (a WebAuthn message, as Safe Signer's), its SLH-DSA key the hash tied to the chain and the owner
+ * contract. Both are checked here; the bytes are abi.encode(the P-256 signature, the SLH-DSA signature).
  */
-export async function sign(w: W.Wedgie, chain: number, safe: string, t: E.SafeTx, pk: string, owner: string, say: (s: string, pct?: number) => void) {
+export async function sign(w: W.Wedgie, chain: number, safe: string, t: E.SafeTx, pk: string, owner: string, say: (s: string, pct?: number) => void, curve?: Curve | null) {
+  const two = !!curve && owner.toLowerCase() === bothAt(pk, curve).toLowerCase();
   const data = t.data || "0x";
   if ((data.length - 2) / 2 > MAX_DATA) throw new Error(`This transaction is too big for a wedgie (${(data.length - 2) / 2} bytes; it takes up to ${MAX_DATA}).`);
   const hash = E.safeTxHash(chain, safe, t);
@@ -119,12 +149,26 @@ export async function sign(w: W.Wedgie, chain: number, safe: string, t: E.SafeTx
       if (!step) { if ((data.length - 2) / 2 > 2000) throw new Error("This transaction is too big for your wedgie's PQ Safe Signer. Update it, then try again."); }
       else { await pieces("pq_data", data.slice(2), {}); send = { ...tx, data: "@" }; }
     }
-    try { return await r.request({ type: "pq_sign", tx: send }, 300000); } finally { r.onLine = null; }
+    try { return await r.request({ type: "pq_sign", tx: two ? { ...send, both: true } : send }, 300000); } finally { r.onLine = null; }
   });
   if (m.type === "refused") throw new Error("The wedgie said no.");
   if (m.type !== "pq_sig") throw new Error(m.error || "The wedgie didn't sign.");
   if (String(m.safeTxHash).toLowerCase() !== hash.toLowerCase()) throw new Error("The wedgie signed a different hash: not sent.");
   const sig = E.bytes("0x" + sigHex), slh = await import("../pq/slh");
-  if (sig.length !== SIG || !slh.verify("128f", E.bytes("0x" + pk), slh.wrap(E.bytes(hash)), sig)) throw new Error("The signature didn't check in this browser: not sent.");
-  return E.hex(E.cat(E.aword(owner), E.word(65), new Uint8Array([0]), E.word(sig.length), sig));
+  const signed = two ? slhHash(chain, owner, hash) : hash;
+  if (two && String(m.slhHash).toLowerCase() !== signed) throw new Error("The wedgie's second signature is for something else: not sent. Update PQ Safe Signer.");
+  if (sig.length !== SIG || !slh.verify("128f", E.bytes("0x" + pk), slh.wrap(E.bytes(signed)), sig)) throw new Error("The signature didn't check in this browser: not sent.");
+  if (!two) return E.hex(E.cat(E.aword(owner), E.word(65), new Uint8Array([0]), E.word(sig.length), sig));
+  // the chip key's half: the WebAuthn message of the Safe tx hash, as Safe's signer contract rebuilds it
+  const cv = m.curve as E.WedgieSig, utf = (x: string) => new TextEncoder().encode(x);
+  const { p256 } = await import("@noble/curves/p256"), { sha256 } = await import("@noble/hashes/sha256");
+  let good = false;
+  try {
+    const ch = btoa(String.fromCharCode(...E.bytes(hash))).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+    const dg = sha256(E.cat(E.bytes(cv.authenticatorData), sha256(utf(`{"type":"webauthn.get","challenge":"${ch}",${cv.clientDataFields}}`))));
+    good = p256.verify({ r: BigInt(cv.r), s: BigInt(cv.s) }, dg, E.cat(new Uint8Array([4]), E.bytes(curve!.x), E.bytes(curve!.y)), { lowS: false });
+  } catch { good = false; }
+  if (!good) throw new Error("The chip key's signature didn't check in this browser: not sent.");
+  const bothSig = E.encode([E.dynBytes(E.webauthnSig(cv)), E.dynBytes(sig)]);
+  return E.hex(E.cat(E.aword(owner), E.word(65), new Uint8Array([0]), E.word(bothSig.length), bothSig));
 }

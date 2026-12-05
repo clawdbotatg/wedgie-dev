@@ -8,7 +8,8 @@
 //  - red says no at every page; numbers that aren't whole numbers are refused before any question.
 // The virtual chip has no secure chip, so a yes ends at the chip step with its error: "reached the chip".
 // Then a whole signature in the REPL with a stand-in chip: checked in OpenSSL, and the RAM searched for the
-// secret after (it must be gone). --no-sign skips that part; --only-sign runs just it.
+// secret after (it must be gone). --no-sign skips that part; --only-sign runs just it. Then both keys
+// (a Safe whose owner needs the chip's P-256 key too): --only-both runs just that.
 //   node tools/pqchip.mjs [--app <wedgie-pqsafe checkout>] [--shots <dir>]      (default: the shelf's copy)
 // Needs uv (the flash image: littlefs-python).
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
@@ -46,7 +47,7 @@ const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if
 
 const SAFE = "0x8aafd464ecbd1a5061b896a050bbcdcf274a683c", TO = "0x1111111111111111111111111111111111111111", Z = "0x" + "0".repeat(40);
 const BASE = { chainId: 1, safe: SAFE, to: TO, value: "2000000000000000", data: "0x", operation: 0, safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: Z, refundReceiver: Z, nonce: 0 };
-if (!args.includes("--only-sign")) {
+if (!args.includes("--only-sign") && !args.includes("--only-both")) {
 Clear.loadFrom(async (p) => { try { return JSON.parse(readFileSync(join(root0, "public", "clear", `${p}.json`), "utf8")); } catch { return null; } });
 const h = host({ fs: image(F, "pqsafe", { "saves/pqsafe/pk.json": Buffer.from(JSON.stringify(PK)) }), onData: (b) => { all += Buffer.from(b).toString("latin1"); } });
 for (const p of Object.values(KEYS)) h.chip.mcu.gpio[p].setInputValue(true);
@@ -279,7 +280,7 @@ console.log(`     free heap at the end: ${end?.ram} bytes`);
 // No app running, the REPL: a chip that derives from a fixed word stands in for the Trust M (its answers are
 // plain bytes, as the real driver's are), the question is answered yes. The signature must check in OpenSSL
 // (tools/check_slh.py in wedgie-pq, beside this repo), and after it no part of the secret may be anywhere in RAM.
-if (!args.includes("--no-sign")) {
+if (!args.includes("--no-sign") && !args.includes("--only-both")) {
   const { createHash } = await import("node:crypto");
   const { execFileSync } = await import("node:child_process");
   const { mkdtempSync } = await import("node:fs");
@@ -329,8 +330,97 @@ print("FREE", gc.mem_free())
   check(find().length >= 2, "(the search finds the secret when it is there)");
 }
 
+// ---- both keys (12-05): a Safe whose owner is wedgie-pq's BothSigner. The chip's P-256 key signs the Safe tx
+// hash as a WebAuthn message, the SLH-DSA key signs the hash tied to the chain and the owner contract.
+// The REPL again: the stand-in chip derives, and a P-256 key held here stands in for the chip's (it signs the
+// very digest the wedgie hands its chip). Checked: the owner address the wedgie works out is the page's
+// (src/safe/pqaddr.ts), the digest is the WebAuthn message of the Safe tx hash, the SLH-DSA signature is good
+// for BothSigner.slhHash and not for the bare hash, and without "both" nothing changes.
+if (!args.includes("--no-sign") && !Buffer.from(F.file("pqsafe.mpy")).includes("pq_curve")) console.log("     (this PQ Safe Signer is from before version 8: one key, the both-keys part is skipped)");
+else if (!args.includes("--no-sign")) {
+  const { p256 } = await import("@noble/curves/p256");
+  const { sha256 } = await import("@noble/hashes/sha256");
+  const A = await import("../src/safe/pqaddr.ts");
+  const slh = await import("../src/pq/slh.ts");
+  const key = 0xA11CEn, pub = p256.ProjectivePoint.BASE.multiply(key).toAffine();
+  const curve = { x: "0x" + pub.x.toString(16).padStart(64, "0"), y: "0x" + pub.y.toString(16).padStart(64, "0") };
+  const hash = E.safeTxHash(BASE.chainId, BASE.safe, BASE);
+  const auth = E.cat(sha256(new TextEncoder().encode("wedgie.dev")), new Uint8Array([5, 0, 0, 0, 0]));
+  const fields = '"origin":"https://wedgie.dev"';
+  const cdj = `{"type":"webauthn.get","challenge":"${Buffer.from(E.bytes(hash)).toString("base64url")}",${fields}}`;
+  const dg = sha256(E.cat(auth, sha256(new TextEncoder().encode(cdj))));
+  const sg = p256.sign(dg, key);
+  const g = host({ fs: image(F, null, Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), ["main.py"]) });
+  g.until((b) => b.includes(">>> "), 30000, 20);
+  const o = g.exec(`import gc, hashlib, lcd, ui, pqsafe, save, binascii
+import wedgie as W
+class C:
+    def derive(self, slot, n, data, method=None):
+        return hashlib.sha256(data + b"a test " + b"word").digest()[:n]
+pqsafe._chip = lambda: (C(), 0)
+pqsafe.d = lcd.LCD()
+SAVED = {}
+save.store = lambda k, v: SAVED.__setitem__(k, v)
+save.load = lambda k, d=None: SAVED.get(k, d)
+pqsafe.confirm = lambda x: True
+ui.progress = lambda *a, **k: None
+out = []
+W.send = lambda m: out.append(m)
+pqsafe.key = pqsafe.public_key()
+print("PK", pqsafe.key)
+T = ${JSON.stringify(BASE)}
+T["both"] = True
+pqsafe.on_sign(1, dict(T))
+print("B1", out[-1].get("type"), out[-1].get("error"))
+pqsafe.find_owner()
+print("O1", pqsafe.owner)
+pqsafe.curve = {"x": "${curve.x}", "y": "${curve.y}"}
+pqsafe.owner = None
+pqsafe.find_owner()
+print("O2", pqsafe.owner)
+def cs(dg):
+    print("DG", binascii.hexlify(dg).decode())
+    return ${sg.r}, ${sg.s}
+pqsafe._curve_sign = cs
+gc.collect()
+print("FREE", gc.mem_free())
+print("SIGA")
+pqsafe.on_sign(2, dict(T))
+m = out[-1]
+print("B2", m.get("type"), m.get("safeTxHash"), m.get("slhHash"), m.get("error"))
+print("CV", m.get("curve"))
+gc.collect()
+print("FREE", gc.mem_free())
+`, 3600000);
+  const T = (n) => (o.match(new RegExp(`${n} ([^\r\n]*)`)) || [])[1] || "";
+  const pk = T("PK"), both = pk ? A.bothAt(pk, curve) : "";
+  if (!T("B2")) console.log("     it said:", JSON.stringify(o.replace(/@sig "[0-9a-f]+"\r?\n/g, "").slice(-900)));
+  check(/^error this wedgie has no second key yet/.test(T("B1")), `both keys asked of a wedgie with one: an error, nothing signed (${T("B1")})`);
+  check(!!pk && T("O1") === A.ownerAt(pk), `one key: the wedgie's owner address is the page's (${T("O1")})`);
+  check(!!pk && T("O2") === both, `both keys: the wedgie's owner address is the page's (${T("O2")})`);
+  check(T("DG") === Buffer.from(dg).toString("hex"), `the chip is handed the WebAuthn message of the Safe tx hash (${T("DG").slice(0, 16)}...)`);
+  const want = pk ? A.slhHash(BASE.chainId, both, hash) : "";
+  check(T("B2").startsWith(`pq_sig ${hash} ${want} `), `it says the Safe tx hash, and the hash its SLH-DSA key signed: BothSigner's (${T("B2").slice(0, 40)}...)`);
+  const sig = E.bytes("0x" + [...o.slice(o.indexOf("SIGA")).matchAll(/@sig "([0-9a-f]+)"/g)].map((x) => x[1]).join(""));
+  const pkb = E.bytes("0x" + pk);
+  check(sig.length === 17088 && slh.verify("128f", pkb, slh.wrap(E.bytes(want)), sig), `the SLH-DSA signature (${sig.length} bytes) is good for that hash`);
+  check(sig.length === 17088 && !slh.verify("128f", pkb, slh.wrap(E.bytes(hash)), sig), "and no good for the Safe tx hash itself: an SLH-DSA-only owner would refuse it");
+  const cv = T("CV");
+  check(cv.includes(sg.r.toString(16).padStart(64, "0")) && cv.includes(sg.s.toString(16).padStart(64, "0")) && cv.includes(Buffer.from(auth).toString("hex")) && cv.includes("https://wedgie.dev"),
+    `the P-256 half comes back whole: r, s, authenticatorData, clientDataFields`);
+  const free = [...o.matchAll(/FREE (\d+)/g)].map((x) => x[1]);
+  console.log(`     free heap ${free[0]} B before, ${free[1]} after`);
+  // --both-out <file>: what the wedgie signed, packed as /pqsafe packs it (src/safe/pq.ts sign), for wedgie-pq's
+  // fork test (contracts/test/wedgie.json): the real BothSigner must take these very bytes
+  if (args.includes("--both-out") && sig.length === 17088) {
+    const cvm = { r: "0x" + sg.r.toString(16).padStart(64, "0"), s: "0x" + sg.s.toString(16).padStart(64, "0"), authenticatorData: E.hex(auth), clientDataFields: fields };
+    writeFileSync(args[args.indexOf("--both-out") + 1], JSON.stringify({ chainId: BASE.chainId, hash, x: curve.x, y: curve.y, seed: "0x" + pk.slice(0, 32), root: "0x" + pk.slice(32),
+      owner: both, signature: E.hex(E.encode([E.dynBytes(E.webauthnSig(cvm)), E.dynBytes(sig)])) }, null, 1) + "\n");
+  }
+}
+
 // ---- locking the secret in the chip (audit 11-30, F4): a stand-in chip that keeps the Trust M's rules
-if (!args.includes("--no-sign")) {
+if (!args.includes("--no-sign") && !args.includes("--only-both")) {
   const g = host({ fs: image(F, null, Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), ["main.py"]) });
   g.until((b) => b.includes(">>> "), 30000, 20);
   const o = g.exec(`import gc, hashlib, lcd, ui, pqsafe, save
