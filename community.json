@@ -1095,16 +1095,26 @@
     },
     {
       "repo": "clawdbotatg/wedgie-pqsafe",
-      "sha": "84fe33945eb0dc197f9b4f414af0f8e62081bb12",
-      "at": "2026-12-06T19:16:46Z",
+      "sha": "edb7fd7944fca6ac7bb89c4d7ab3b310c05a46cd",
+      "at": "2026-12-06T22:43:34Z",
       "approved": "2026-12-06",
       "v": {
-        "pqsafe": "d9cf3134ccd0"
+        "pqsafe": "204f1c18ab8b"
       },
       "version": {
-        "pqsafe": "11"
+        "pqsafe": "12"
       },
       "past": [
+        {
+          "sha": "84fe33945eb0dc197f9b4f414af0f8e62081bb12",
+          "at": "2026-12-06T19:16:46Z",
+          "v": {
+            "pqsafe": "d9cf3134ccd0"
+          },
+          "version": {
+            "pqsafe": "11"
+          }
+        },
         {
           "sha": "733c705b9a10d58c9a0097815f63bc743c91c47a",
           "at": "2026-12-05T22:58:42Z",
