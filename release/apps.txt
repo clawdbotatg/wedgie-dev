@@ -30,7 +30,7 @@ df608681fbe81de3d918c0d12f11455031ba08658865a5765369764d5d93847e  jiro_levels.bi
 @app  {"mod":"keypad","name":"Keypad","entry":"run","files":["keypad.py"]}
 0cf9561df639b610056d896dbf503f37d4df3c1ef59eab58dfd3118913be23aa  keypad.py
 @app  {"mod":"pqsafe","name":"PQ Safe Signer","entry":"run","usb":true,"chipuse":true,"files":["pqsafe.mpy","pqsafe_addr.mpy","pqsafe_read.mpy","pqsafe_7730.mpy","pqsafe_8362.mpy","pqsafe_book.mpy","pqsafe_wire.mpy","pqsafe_roots.py","pqsafe_icons.py","pqsafe_icons.bin","pqsafe_blockie.py","pqsafe_keccak.py","pqsafe_key.mpy","pqsafe_slh.mpy"]}
-ef349fabe6919ec389a7ee94e433a434f6d6dc7ced024fb8f1266cd8e6092b16  pqsafe.mpy
+970795edeb152ce93c5044cb95917aafc677cb8be56dd4ff5b931b3b19125e93  pqsafe.mpy
 8344b954c3dc417ccaedd80005288d0953bc19847c0140b0a9ea8984d0753606  pqsafe_addr.mpy
 121c5182a0515bcbfcba4505a00dd6a62b34b8b5394d71712787f60b5104856c  pqsafe_read.mpy
 135bd6907688c9ad780beefb88ce34341313afab28243494bcc0c44831c02e27  pqsafe_7730.mpy

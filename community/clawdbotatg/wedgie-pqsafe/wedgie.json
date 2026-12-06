@@ -20,7 +20,7 @@
         "pqsafe_key.mpy",
         "pqsafe_slh.mpy"
       ],
-      "version": "9",
+      "version": "10",
       "entry": "run",
       "fw": "0.3.85",
       "usb": true,
