@@ -1,6 +1,7 @@
 // /pq: the post-quantum plan, short. What a quantum computer breaks on a wedgie, the fix (hash signatures),
 // what already runs on a real wedgie and what's left. The long version: docs/RESEARCH-ROTATING-KEY.md and
-// clawdbotatg/wedgie-pq (the numbers here are from its README). What runs today: /pqsafe (a test, not audited).
+// clawdbotatg/wedgie-pq (the numbers here are from its README). What runs today: /pqsafe (a test, not audited):
+// a Safe whose owner needs two keys, SLH-DSA and the chip's P-256 (12-05). "On chain" lists what is deployed.
 // "Try it": a plugged-in wedgie makes an SLH-DSA signature with a throwaway key and this page checks it
 // (src/pq/slh.ts). The signer is /device/pq_slh.mpy, built from wedgie-pq mp/slh/slh.c; it is copied to
 // the wedgie for the test and removed after. Nothing is kept on the wedgie, and no key of its own is used.
@@ -8,10 +9,13 @@ import * as W from "../serial/wedgies";
 import { takeOver } from "../serial/install";
 import { busy, writeFile } from "../serial/files";
 import type { SlhSet } from "../pq/slh";
-const UPDATED = "December 5, 2026";
+const UPDATED = "December 6, 2026";
 const PQ = "https://github.com/clawdbotatg/wedgie-pq";
 const DOC = "https://github.com/clawdbotatg/wedgie-dev/blob/main/docs/RESEARCH-ROTATING-KEY.md";
 const out = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+const SRC = (f: string) => out(`${PQ}/blob/master/contracts/src/${f}.sol`, "the code");
+/** An address on chain: all of it, with a link to each chain's explorer. */
+const at = (a: string, base = true) => `<span class="pq-hex">${a}</span> (${out("https://etherscan.io/address/" + a + "#code", "Ethereum")}${base ? ", " + out("https://basescan.org/address/" + a + "#code", "Base") : ""})`;
 
 const PAGE = `
 <h1>Post-quantum plan</h1>
@@ -26,7 +30,7 @@ const PAGE = `
 </ul>
 
 <h2>The fix: hash signatures</h2>
-<p>A quantum computer can't undo a hash. So the wedgie signs with hashes alone (WOTS one-time signatures), the same family Ethereum's researchers picked for validators.</p>
+<p>A quantum computer can't undo a hash. So the wedgie signs with hashes alone, the same family Ethereum's researchers picked for validators. We built two kinds and picked the second, SLH-DSA. The first kind, one-time keys (WOTS):</p>
 <ul>
   <li><b>One key per signature.</b> Each signature also names the next key, so the key changes with every transaction.</li>
   <li><b>The seed sits in the secure chip.</b> Every key is made from it. A lock stops anything reading it. That lock is not set yet.</li>
@@ -36,7 +40,7 @@ const PAGE = `
 </ul>
 
 <h2>One-time keys: what works</h2>
-<p>Measured on a real wedgie in October 2026, with Poseidon2 hashes (the kind the proof under "What's left" needs). The signature matches the reference code.</p>
+<p>Measured on a real wedgie in October 2026, with Poseidon2 hashes (the kind the proof under "The plan" needs). The signature matches the reference code.</p>
 <table>
   <tr><td>Sign</td><td>0.55 s</td></tr>
   <tr><td>Check, on the wedgie</td><td>0.59 s</td></tr>
@@ -46,7 +50,7 @@ const PAGE = `
 <p>The simple contract above would use SHA-256. That version is not built or timed yet.</p>
 <p>The code: ${out(PQ, "clawdbotatg/wedgie-pq")}. A prototype, not audited. Don't put money on it.</p>
 
-<h2>The other way: SLH-DSA</h2>
+<h2>The one we picked: SLH-DSA</h2>
 <p>SLH-DSA is the standard hash signature (NIST FIPS 205). It is the same chains, stacked into a big tree.</p>
 <ul>
   <li><b>One key, for good.</b> It signs as often as you like. No counter, no next key, nothing for the firmware to get wrong.</li>
@@ -63,7 +67,7 @@ const PAGE = `
   <tr><td>Gas for a Safe to send</td><td>2.75M</td><td>1.1M</td></tr>
 </table>
 <p>The hashing is plain C, not tuned yet.</p>
-<p>The <a href="https://github.com/clawdbotatg/wedgie-pq/blob/master/contracts/src/SlhSigner.sol" target="_blank" rel="noopener">owner contract</a> is written: a Safe owner that is an SLH-DSA key. It is on Ethereum and Base, and a Safe with it as its only owner has sent ETH on Ethereum. Not audited by people. Try it with small money: <a href="/pqsafe">make a post-quantum Safe</a>.</p>
+<p>The <a href="https://github.com/clawdbotatg/wedgie-pq/blob/master/contracts/src/SlhSigner.sol" target="_blank" rel="noopener">owner contract</a> is written: a Safe owner that is an SLH-DSA key. It is on Ethereum and Base, and a Safe with it as its only owner has sent ETH on Ethereum. Not audited by people.</p>
 
 <h2>Try it</h2>
 <div class="pq-try">
@@ -72,25 +76,57 @@ const PAGE = `
   <div id="pq-out"></div>
 </div>
 
-<h2>What's left</h2>
-<h2>Now: a post-quantum Safe to try</h2>
-<p><a href="/pqsafe">wedgie.dev/pqsafe</a> makes a Safe on Ethereum or Base whose only owner is an SLH-DSA key made in your wedgie.</p>
+<h2>Now: a Safe that needs two keys</h2>
+<p><a href="/pqsafe">wedgie.dev/pqsafe</a> makes a Safe on Ethereum or Base. Its owner is a contract that needs two signatures from your wedgie, of two kinds:</p>
 <ul>
-  <li>The wedgie shows each transaction in words, the way Safe Signer does. Then it signs, in about 20 seconds.</li>
-  <li>A contract checks the 17 KB signature on chain. A send costs about 2.75M gas.</li>
-  <li>The key's secret is locked in the secure chip for good.</li>
-  <li><b>Two keys.</b> The chip's own P-256 key signs too, and the Safe needs both. The post-quantum key has to pass through the wedgie's memory to sign, so bad firmware could copy it. The chip's key can't be copied. With both, a copy moves nothing without the wedgie, and a mistake in our post-quantum check can't lose money while P-256 holds. ${out(PQ + "/blob/master/contracts/src/BothSigner.sol", "The contract")} is on Ethereum and Base. PQ Safe Signer 8 uses it: <a href="/pqsafe">make a Safe that needs both</a>. Not reviewed yet.</li>
+  <li><b>A post-quantum key</b> (SLH-DSA). Its secret is locked in the secure chip for good. To sign, it passes through the wedgie's memory, so bad firmware could copy it.</li>
+  <li><b>The secure chip's own P-256 key</b>, the kind a passkey uses. It is made in the chip and can't be copied. A quantum computer could break it.</li>
+</ul>
+<p>Each covers the other:</p>
+<ul>
+  <li>A copied post-quantum key moves nothing without the wedgie.</li>
+  <li>A quantum computer that breaks P-256 moves nothing without the post-quantum key.</li>
+  <li>A mistake in our post-quantum check can't lose money while P-256 holds.</li>
+</ul>
+<p>How it runs:</p>
+<ul>
+  <li>The wedgie shows each transaction in words, the way Safe Signer does. Then it signs with both keys, in about 20 seconds.</li>
+  <li>The owner contract checks both signatures on chain. A send costs about 3M gas.</li>
   <li>The signer works every part out twice and compares. A glitch can't make it sign something wrong.</li>
   <li>The signer and the contract both give NIST's test answers, byte for byte.</li>
-  <li>A model (Claude Mythos) reviewed it three times. ${out(PQ + "/blob/master/PLAN-AUDIT.md", "What it found and what was done")}.</li>
+  <li>A Safe made before December 5 has the post-quantum key alone. It keeps working, and /pqsafe can make it need both. Its address stays.</li>
+  <li>A model (Claude Mythos) reviewed the post-quantum part three times. ${out(PQ + "/blob/master/PLAN-AUDIT.md", "What it found and what was done")}. The two-key contract is not reviewed yet.</li>
 </ul>
-<p><b>No person has audited it. Small money only.</b> The wedgie's own firmware can still ask the chip for the key: that is how it signs.</p>
+<p><b>No person has audited it. Small money only.</b></p>
+
+<h2>On chain</h2>
+<p>All of it is on Ethereum and Base, at the same addresses. Read the code there or on GitHub.</p>
+<ul>
+  <li><b>BothSafeFactory</b> makes a wedgie's three contracts and its Safe in one transaction (${SRC("BothSafeFactory")}): ${at("0xAFC14d51bf3aCf40c3c33409eB29e6265E24729b")}</li>
+  <li><b>SlhSafeFactory</b> makes a Safe with the post-quantum key alone, the kind from before December 5 (${SRC("SlhSafeFactory")}): ${at("0xe664b6eAD25E3BfC8b054D27b99dcF475dA74947")}. The first one, from November: ${at("0xc7bdA0EF354ff3F547c0DFa15Cd56cfdD6746f62")}</li>
+  <li><b>The Safe</b> is a plain Safe 1.4.1. Nothing in it is ours.</li>
+</ul>
+<p>Each wedgie gets three small contracts of its own. No one can change them: the keys are set when they are made.</p>
+<ul>
+  <li><b>SlhSigner</b> holds the post-quantum public key and checks its signatures (${SRC("SlhSigner")}).</li>
+  <li><b>Safe's passkey signer</b> holds the P-256 public key and checks its signatures. It is Safe's own contract, from ${out("https://etherscan.io/address/0x1d31F259eE307358a26dFb23EB365939E8641195#code", "Safe's factory")}.</li>
+  <li><b>BothSigner</b> is the Safe's owner. It says yes only when the other two both say yes (${SRC("BothSigner")}).</li>
+</ul>
+<p>One to look at, on Ethereum:</p>
+<ul>
+  <li>The Safe: ${at("0x5Ecb54A8E01382e34eE51a0e041dffb013bfAe82", false)}</li>
+  <li>Its owner, a BothSigner: ${at("0xE6D99FBA8fd8D3A2069F29602B99ec449854f055", false)}</li>
+  <li>Its SlhSigner: ${at("0xf14572CdFEB3bEDaFF8d23e3991f0fdA258188CF", false)}</li>
+  <li>Its passkey signer: ${at("0x7084c1eBF2745393749A86bE087c1f4305826FD1", false)}</li>
+</ul>
 
 <h2>The plan</h2>
 <ol>
   <li>Pick one: one-time keys or SLH-DSA. Done: SLH-DSA.</li>
   <li>The owner contract and its tests. Done.</li>
   <li>Lock the seed in the secure chip. Done: that write is permanent.</li>
+  <li>Need the chip's P-256 key too. Done: PQ Safe Signer 8.</li>
+  <li>A review of the two-key contract.</li>
   <li>An address that stays the same when the key changes.</li>
   <li>Safe Signer and <a href="/safe">/safe</a>. A test app and <a href="/pqsafe">/pqsafe</a> for now.</li>
   <li>An audit by people.</li>
@@ -101,7 +137,7 @@ const PAGE = `
 <ul>
   <li>The Safe's other owners. Every owner needs this.</li>
   <li>The account that pays gas. It holds only gas money.</li>
-  <li>Bad firmware. It could ask the chip for every future key. Our firmware and app updates are signed with P-256, so a post-quantum wedgie needs hash-signed updates, or no updates at all.</li>
+  <li>Bad firmware. It could copy the post-quantum key, and have the chip sign with the other while the wedgie is plugged in. Our firmware and app updates are signed with P-256, so a post-quantum wedgie needs hash-signed updates, or no updates at all.</li>
 </ul>
 
 <h2>More</h2>
