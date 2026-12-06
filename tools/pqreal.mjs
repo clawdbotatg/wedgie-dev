@@ -4,7 +4,8 @@
 // as wedgie.dev/pqsafe sends it. tools/pqchip.mjs has no secure chip and stubs the second key, so it never
 // ran this path: version 8 to 10 ran out of memory here on a real wedgie (Austin, 12-05 and 12-06).
 //   node tools/pqreal.mjs [--app <wedgie-pqsafe checkout>] [--log <file>]      (default: the shelf's copy)
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { firmware, image } from "./rp2040/image.mjs";
@@ -30,11 +31,56 @@ const BAD = /MemoryError|memory allocation failed|wedgie broke/;
 let all = "", failed = 0, id = 100;
 if (args.includes("--log")) process.on("exit", () => writeFileSync(args[args.indexOf("--log") + 1], all.replace(/@sig "[0-9a-f]+"\r?\n/g, "")));
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
+const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
+if (shots) mkdirSync(shots, { recursive: true });
+// the screen, read off the LCD's wire (as tools/pqchip.mjs does)
+const frame = Buffer.alloc(240 * 240 * 2);
+function screen(mcu) {
+  const spi = mcu.spi[1], dc = mcu.gpio[8], lcd = { cmd: 0, args: [], xs: 0, xe: 239, ys: 0, ye: 239, cur: 0 };
+  spi.onTransmit = (b) => {
+    if (!dc.outputValue) { lcd.cmd = b; lcd.args = []; if (b === 0x2c) lcd.cur = 0; }
+    else if (lcd.cmd === 0x2a || lcd.cmd === 0x2b) {
+      lcd.args.push(b);
+      if (lcd.args.length === 4) {
+        const s0 = (lcd.args[0] << 8) | lcd.args[1], e = (lcd.args[2] << 8) | lcd.args[3];
+        if (lcd.cmd === 0x2a) { lcd.xs = s0; lcd.xe = e; } else { lcd.ys = s0; lcd.ye = e; }
+      }
+    } else if (lcd.cmd === 0x2c) {
+      const ww = lcd.xe - lcd.xs + 1, p = lcd.cur >> 1, x = lcd.xs + (p % ww), y = lcd.ys + Math.floor(p / ww);
+      if (x < 240 && y < 240) frame[(y * 240 + x) * 2 + (lcd.cur & 1)] = b;
+      lcd.cur++;
+    }
+    spi.completeTransmit(0);
+  };
+}
+const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+function png(file) {
+  const raw = Buffer.alloc((240 * 3 + 1) * 240);
+  for (let y = 0; y < 240; y++) for (let x = 0; x < 240; x++) {
+    const v = frame.readUInt16BE(2 * (y * 240 + x)), o = y * 721 + 1 + 3 * x;
+    raw[o] = (v >> 11) << 3; raw[o + 1] = ((v >> 5) & 63) << 2; raw[o + 2] = (v & 31) << 3;
+  }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(240, 0); ihdr.writeUInt32BE(240, 4); ihdr[8] = 8; ihdr[9] = 2;
+  writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
+}
+const isRed = (x, y) => { const v = frame.readUInt16BE(2 * (y * 240 + x)), r = v >> 11, g = (v >> 5) & 63; return r > 20 && g < 20; };
+/** A page's look: "red" (a red screen, or a black one with a red title: both take the long hold), "black" or "other". */
+const bg = () => {
+  const v = frame.readUInt16BE(2 * (100 * 240 + 1)), r = v >> 11, g = (v >> 5) & 63;
+  if (r > 20 && g < 20) return "red";
+  if (!(r < 6 && g < 12)) return "other";
+  for (let y = 54; y < 70; y++) for (let x = 0; x < 240; x++) if (isRed(x, y)) return "red";
+  return "black";
+};
+/** A question is up: the green bar and the red bar are at the bottom. */
+const asked = () => { const px = (y) => frame.readUInt16BE(2 * (y * 240 + 3)), g = px(200), r = px(230); return ((g >> 5) & 63) > 40 && (g >> 11) < 10 && (r >> 11) > 20 && ((r >> 5) & 63) < 20; };
 let h;
 const tm = trustM(newTrustM(), () => h.chip.ms, () => {});
 h = host({ fs: image(F, "pqsafe"), onData: (b) => { all += Buffer.from(b).toString("latin1"); } });
 function wire() {     // the buttons up, and the Trust M on I2C0 (GP4/GP5), as src/chip/sim.ts wires it: each byte takes its time at 400 kHz
   const mcu = h.chip.mcu, i2c = mcu.i2c[0];
+  screen(mcu);
   for (const p of Object.values(KEYS)) mcu.gpio[p].setInputValue(true);
   let dev = null, then = () => {};
   const alarm = mcu.clock.createAlarm(() => then());
@@ -49,14 +95,19 @@ function wire() {     // the buttons up, and the Trust M on I2C0 (GP4/GP5), as s
 wire();
 const tap = (ms = 150) => { const p = h.chip.mcu.gpio[KEYS.A]; p.setInputValue(false); h.chip.run(ms); p.setInputValue(true); h.chip.run(120); };
 /** Send one request and press green every 2 s until it answers (each question takes one press). */
-function ask(msg, ms) {
+function ask(msg, ms, name) {
   const rid = ++id, re = new RegExp(`\\{[^\\n]*"id": ${rid}[,}][^\\n]*\\n`), from = all.length, end = h.chip.ms + ms;
   h.take();
   h.chip.write(JSON.stringify({ id: rid, ...msg }) + "\n");
-  let got = null;
+  let got = null, first = null;
   const answered = () => { const m = h.out.match(re); if (m) got = JSON.parse(m[0]); return !!m; };
+  if (name) {                                  // its first page: read (black) or the red one that takes the long hold
+    h.until(() => answered() || asked(), 60000, 20);
+    h.chip.run(1200);
+    if (!answered()) { first = bg(); if (shots) png(join(shots, name.replace(/[^a-z]+/g, "-") + ".png")); }
+  }
   for (let i = 0; !answered() && h.chip.ms < end; i++) { if (!h.until(answered, 2000, 20)) tap(i % 3 === 2 ? 6500 : 150); }     // every third press is held: a red page takes 6 s
-  return { got, out: all.slice(from) };
+  return { got, first, out: all.slice(from) };
 }
 const said = (r) => `${r.got?.type || "no answer"}${r.got?.error ? " (" + r.got.error.slice(0, 70) + ")" : ""}${r.got?.curve_error ? " (" + r.got.curve_error.slice(0, 70) + ")" : ""}`;
 const mem = (r) => BAD.test(r.out) || BAD.test(r.got?.error || "");
@@ -80,7 +131,10 @@ check(!!both && hi?.pq_owner === both, `its owner address is the page's (${hi?.p
   const was = h.chip.mcu;
   h.take();
   h.chip.write(JSON.stringify({ id: ++id, type: "reboot" }) + "\n");
-  for (let i = 0; i < 20000 && h.chip.mcu === was; i++) h.chip.run(1);
+  // unplugged, not restarted: boot.py's mark (watchdog scratch 0) is gone, so the WEDGIE drive starts again, as at
+  // every plug-in. It takes 24 KB. With the mark left, this test had 24 KB more than any real wedgie and
+  // missed that version 11 had no room left to read a transaction (Austin, 12-06: the red "can't read this").
+  for (let i = 0; i < 20000 && h.chip.mcu === was; i++) { was.peripherals[0x40058].scratchData[0] = 0; h.chip.run(1); }
   wire();
   h.take();
   const up = h.until((b) => b.includes('"ready"'), 60000, 20);
@@ -94,18 +148,20 @@ check(!!both && hi?.pq_owner === both, `its owner address is the page's (${hi?.p
 }
 
 Clear.loadFrom(async (p) => { try { return JSON.parse(readFileSync(join(root0, "public", "clear", `${p}.json`), "utf8")); } catch { return null; } });
-const SAFE = "0x5ecb54a8e01382e34ee51a0e041dffb013bfae82", Z = "0x" + "0".repeat(40);
+// as the page sends it: with capitals (EIP-55). In lower case this test read fine while a real one did not
+const SAFE = "0x5Ecb54A8E01382e34eE51a0e041dffb013bfAe82", Z = "0x" + "0".repeat(40);
+// the last word: the first page's look. Black is read in words; red is "can't read this" and takes a 6 s hold
 const TXS = [
-  ["add an owner", { to: SAFE, value: "0", data: E.addOwnerData("0x34aA3F359A9D614239015126635CE7732c18fDF3", 1) }],
-  ["a plain send", { to: "0x1111111111111111111111111111111111111111", value: "2000000000000000", data: "0x" }],
-  ["a USDC send", { to: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", value: "0", data: E.call("transfer(address,uint256)", [E.aword("0x1111111111111111111111111111111111111111"), E.word(25_000000n)]) }],
-  ["a call nothing reads", { to: "0x1111111111111111111111111111111111111111", value: "0", data: "0xdeadbeef" + "00".repeat(64) }],
-  ["add an owner, again", { to: SAFE, value: "0", data: E.addOwnerData("0x34aA3F359A9D614239015126635CE7732c18fDF3", 2) }],
-  ["a USDC send, again", { to: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", value: "0", data: E.call("transfer(address,uint256)", [E.aword("0x1111111111111111111111111111111111111111"), E.word(1_000000n)]) }],
+  ["add an owner", { to: SAFE, value: "0", data: E.addOwnerData("0x34aA3F359A9D614239015126635CE7732c18fDF3", 1) }, "black"],
+  ["a plain send", { to: "0x1111111111111111111111111111111111111111", value: "2000000000000000", data: "0x" }, "black"],
+  ["a USDC send", { to: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", value: "0", data: E.call("transfer(address,uint256)", [E.aword("0x1111111111111111111111111111111111111111"), E.word(25_000000n)]) }, "black"],
+  ["a call nothing reads", { to: "0x1111111111111111111111111111111111111111", value: "0", data: "0xdeadbeef" + "00".repeat(64) }, "red"],
+  ["add an owner, again", { to: SAFE, value: "0", data: E.addOwnerData("0x34aA3F359A9D614239015126635CE7732c18fDF3", 2) }, "black"],
+  ["a USDC send, again", { to: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", value: "0", data: E.call("transfer(address,uint256)", [E.aword("0x1111111111111111111111111111111111111111"), E.word(1_000000n)]) }, "black"],
 ];
 const slh = await import("../src/pq/slh.ts");
 let n = 0;
-for (const [what, part] of TXS) {
+for (const [what, part, look] of args.includes("--one") ? TXS.slice(0, 1) : args.includes("--three") ? TXS.slice(0, 3) : TXS) {
   const t = { chainId: 1, safe: SAFE, operation: 0, safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: Z, refundReceiver: Z, nonce: n++, ...part, both: true };
   // as src/safe/pq.ts sign does it: the newest clear-review round first, then the bundle made with it
   const l = JSON.parse(readFileSync(join(root0, "public/clear/review/latest.json"), "utf8"));
@@ -118,7 +174,8 @@ for (const [what, part] of TXS) {
     const a = h.req({ id: ++id, type: "pq_clear", at: o / 2, hex: cb.slice(o, o + hi.pq_chunk), ...(o ? {} : { n: cb.length / 2 }) }, 20000);
     if (a?.type !== "pq_clear") console.log("     clear piece:", JSON.stringify(a));
   }
-  r = ask({ type: "pq_sign", tx: t }, 900000);
+  r = ask({ type: "pq_sign", tx: t }, 900000, what);
+  check(r.first === look, `${what}: its first page is ${look === "black" ? "read in words (black)" : "the red one"} (${r.first})`);
   const sig = E.bytes("0x" + [...r.out.matchAll(/@sig "([0-9a-f]+)"/g)].map((x) => x[1]).join(""));
   const hash = E.safeTxHash(1, SAFE, t), want = both ? A.slhHash(1, both, hash) : "0x";
   const good = r.got?.type === "pq_sig" && sig.length === 17088 && slh.verify("128f", E.bytes("0x" + pk), slh.wrap(E.bytes(want)), sig);
