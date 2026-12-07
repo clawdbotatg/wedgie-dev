@@ -1,4 +1,4 @@
-// A Safe transaction in plain words: "Send 100 USDC to bob.eth", "Add owner 0x12…, then 2 of 3 must sign",
+// A Safe transaction in plain words: "Send 100 USDC to bob.eth", "Add owner 0x12…. Then must sign: 2 of 3",
 // "Cancel #4". What it can't read it says so ("Call 0x12…"), and what changes how the Safe works is marked
 // danger. Used by the queue, the Execute dock and Activity (src/pages/safe.ts).
 import * as E from "./eth";
@@ -96,10 +96,10 @@ export function describe(t: { to: string; value: string | bigint; data?: string 
   const extra = v ? ` with ${amount(v, null, ctx)}` : "";
   const of = (n: number) => ctx.past ? "" : ` of ${n}`;
   if (self) {
-    if (s === S.addOwner) return { title: `Add owner ${ctx.addr(wAddr(d, 0))}, then ${wNum(d, 1)}${of(ctx.owners + 1)} must sign`, kind: "owners" };
-    if (s === S.removeOwner) return { title: `Remove owner ${ctx.addr(wAddr(d, 1))}, then ${wNum(d, 2)}${of(Math.max(1, ctx.owners - 1))} must sign`, kind: "owners" };
+    if (s === S.addOwner) return { title: `Add owner ${ctx.addr(wAddr(d, 0))}. Then must sign: ${wNum(d, 1)}${of(ctx.owners + 1)}`, kind: "owners" };
+    if (s === S.removeOwner) return { title: `Remove owner ${ctx.addr(wAddr(d, 1))}. Then must sign: ${wNum(d, 2)}${of(Math.max(1, ctx.owners - 1))}`, kind: "owners" };
     if (s === S.swapOwner) return { title: `Replace owner ${ctx.addr(wAddr(d, 1))} with ${ctx.addr(wAddr(d, 2))}`, kind: "owners" };
-    if (s === S.threshold) return { title: `${wNum(d, 0)}${of(ctx.owners)} must sign`, kind: "owners" };
+    if (s === S.threshold) return { title: `Must sign: ${wNum(d, 0)}${of(ctx.owners)}`, kind: "owners" };
     if (s === S.enableModule) return { title: `Add module ${ctx.addr(wAddr(d, 0))}: it can move everything without the owners`, kind: "danger" };
     if (s === S.disableModule) return { title: `Remove module ${ctx.addr(wAddr(d, 1))}`, kind: "owners" };
     if (s === S.setGuard) return { title: `Set a guard ${ctx.addr(wAddr(d, 0))}: it can block every transaction`, kind: "danger" };
