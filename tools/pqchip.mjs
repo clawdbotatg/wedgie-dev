@@ -7,11 +7,13 @@
 //    shorter hold, never signs;
 //  - red says no at every page; numbers that aren't whole numbers are refused before any question.
 // The virtual chip has no secure chip, so a yes ends at the chip step with its error: "reached the chip".
-// Then a whole signature in the REPL with a stand-in chip: checked in OpenSSL, and the RAM searched for the
-// secret after (it must be gone). --no-sign skips that part; --only-sign runs just it. Then both keys
+// Then a whole signature in the REPL with a stand-in chip: it must be, byte for byte, the one wedgie-pq's signer
+// makes on this computer (which gives SPHINCS-'s own test vectors), it must check in src/pq/lsf.ts, and the RAM
+// is searched for the secret after (it must be gone). The key's saved tree comes from this computer: making it
+// on the chip is 7 minutes of its time (tools/pqreal.mjs does that). --no-sign skips that part; --only-sign runs just it. Then both keys
 // (a Safe whose owner needs the chip's P-256 key too): --only-both runs just that.
 //   node tools/pqchip.mjs [--app <wedgie-pqsafe checkout>] [--shots <dir>]      (default: the shelf's copy)
-// Needs uv (the flash image: littlefs-python).
+// Needs uv (the flash image: littlefs-python), cc, and ../wedgie-pq (mp/lsf/lsf.c; or WEDGIE_PQ=<a checkout>).
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { join } from "node:path";
@@ -49,7 +51,7 @@ const SAFE = "0x8aafd464ecbd1a5061b896a050bbcdcf274a683c", TO = "0x1111111111111
 const BASE = { chainId: 1, safe: SAFE, to: TO, value: "2000000000000000", data: "0x", operation: 0, safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: Z, refundReceiver: Z, nonce: 0 };
 if (!args.includes("--only-sign") && !args.includes("--only-both")) {
 Clear.loadFrom(async (p) => { try { return JSON.parse(readFileSync(join(root0, "public", "clear", `${p}.json`), "utf8")); } catch { return null; } });
-const h = host({ fs: image(F, "pqsafe", { "saves/pqsafe/pk.json": Buffer.from(JSON.stringify(PK)) }), onData: (b) => { all += Buffer.from(b).toString("latin1"); } });
+const h = host({ fs: image(F, "pqsafe", { "saves/pqsafe/lpk.json": Buffer.from(JSON.stringify(PK)) }), onData: (b) => { all += Buffer.from(b).toString("latin1"); } });
 for (const p of Object.values(KEYS)) h.chip.mcu.gpio[p].setInputValue(true);
 const A = h.chip.mcu.gpio[KEYS.A];
 /** Hold a button down for ms of the chip's time. */
@@ -276,83 +278,28 @@ const end = h.req({ type: "hello", id: ++id }, 8000);
 console.log(`     free heap at the end: ${end?.ram} bytes`);
 }
 
-// ---- a whole signature, then the RAM searched for the secret (audit 11-30, F5)
-// No app running, the REPL: a chip that derives from a fixed word stands in for the Trust M (its answers are
-// plain bytes, as the real driver's are), the question is answered yes. The signature must check in OpenSSL
-// (tools/check_slh.py in wedgie-pq, beside this repo), and after it no part of the secret may be anywhere in RAM.
-if (!args.includes("--no-sign") && !args.includes("--only-both")) {
+// ---- the stand-in chip's key, made on this computer: the chip derives sha256(label + "a test word"), so the
+// seed is known here. wedgie-pq's signer (built for this computer) gives the public key, the 1,024 kept nodes
+// (what "Make the key" saves as n0..n15) and the signature the wedgie must give for the same hash.
+async function standIn() {
   const { createHash } = await import("node:crypto");
   const { execFileSync } = await import("node:child_process");
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
-  const lab = (x) => createHash("sha256").update(Buffer.concat([Buffer.from("slh-dsa safe owner 0 " + x), Buffer.from("a test word")])).digest();
-  const da = lab("a"), db = lab("b");
-  const secrets = { "SK.seed": da.subarray(0, 16), "SK.prf": da.subarray(16, 32), "the spare 16 bytes": db.subarray(16, 32) };
-  const g = host({ fs: image(F, null, Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), ["main.py"]) });
-  g.until((b) => b.includes(">>> "), 30000, 20);
-  const find = () => Object.entries(secrets).filter(([, v]) => [v, v.subarray(0, 8), v.subarray(8)].some((x) => Buffer.from(g.chip.mcu.sram.buffer, g.chip.mcu.sram.byteOffset, g.chip.mcu.sram.length).includes(x))).map(([k]) => k);
-  const t0 = g.chip.ms;
-  const o = g.exec(`import gc, hashlib, lcd, ui, pqsafe
-import wedgie as W
-class C:
-    def derive(self, slot, n, data, method=None):
-        return hashlib.sha256(data + b"a test " + b"word").digest()[:n]
-pqsafe._chip = lambda: (C(), 0)
-pqsafe.d = lcd.LCD()
-pqsafe.key = pqsafe.public_key()
-print("PK", pqsafe.key)
-pqsafe.confirm = lambda x: True
-ui.progress = lambda *a, **k: None
-W.send = lambda m: print("MSG", m.get("type"), m.get("safeTxHash"), m.get("error"))
-gc.collect()
-print("FREE", gc.mem_free())
-pqsafe.on_sign(1, ${JSON.stringify(BASE)})
-gc.collect()
-print("FREE", gc.mem_free())
-`, 3600000);
-  const secs = ((g.chip.ms - t0) / 1000).toFixed(1);
-  const pk = (o.match(/PK ([0-9a-f]{64})/) || [])[1], m = o.match(/MSG pq_sig (0x[0-9a-f]{64})/), free = [...o.matchAll(/FREE (\d+)/g)].map((x) => x[1]);
-  const sig = [...o.matchAll(/@sig "([0-9a-f]+)"/g)].map((x) => x[1]).join("");
-  if (!m) console.log("     it said:", JSON.stringify(o.replace(/@sig "[0-9a-f]+"\r?\n/g, "").slice(-600)));
-  check(!!m && sig.length === 2 * 17088, `a whole signature on the chip: ${sig.length / 2} bytes in ${secs} s (free heap ${free[0]} B before, ${free[1]} after)`);
-  let ok = false, why = "";
-  const checker = join(root0, "..", "wedgie-pq", "tools", "check_slh.py");
-  if (m && existsSync(checker)) {
-    const dir = mkdtempSync(join(tmpdir(), "pqchip-"));
-    writeFileSync(join(dir, "sig.hex"), sig);
-    try { execFileSync("python3", [checker, "--sig", "1", pk, m[1].slice(2), join(dir, "sig.hex")], { stdio: "pipe" }); ok = true; } catch (e) { why = String(e.stderr || e.message).slice(0, 200); }
-    check(ok, `OpenSSL says the signature is good for that key and hash ${why}`);
-  } else console.log("     (no ../wedgie-pq/tools/check_slh.py: the signature was not checked in OpenSSL)");
-  const left = find();
-  check(!left.length, `after signing, the secret is nowhere in the chip's RAM${left.length ? ": FOUND " + left.join(", ") : " (SK.seed, SK.prf, the spare bytes; whole and in halves)"}`);
-  // the search itself works: put the secret back and look
-  g.exec(`keep = hashlib.sha256(b"slh-dsa safe owner 0 a" + b"a test " + b"word").digest()\n`, 20000);
-  check(find().length >= 2, "(the search finds the secret when it is there)");
+  const c = join(process.env.WEDGIE_PQ || join(root0, "..", "wedgie-pq"), "mp", "lsf", "lsf.c");
+  if (!existsSync(c)) { console.log(`FAIL no ${c}: set WEDGIE_PQ to a wedgie-pq checkout`); process.exit(1); }
+  const dir = mkdtempSync(join(tmpdir(), "pqchip-")), bin = join(dir, "lsfhost");
+  execFileSync("cc", ["-O2", "-DLSF_HOST", "-o", bin, c]);
+  const seed = createHash("sha256").update(Buffer.concat([Buffer.from("leansphincs-f safe owner 0"), Buffer.from("a test word")])).digest();
+  const sign = (hash) => {
+    const [P, root, sig] = execFileSync(bin, ["dev", seed.toString("hex"), hash.replace(/^0x/, "")], { env: { ...process.env, LSF_CACHE: join(dir, "nodes.bin") }, stdio: ["ignore", "pipe", "ignore"] }).toString().trim().split("\n");
+    return { pk: P + root, sig };
+  };
+  const { pk } = sign("00".repeat(32));
+  return { seed, pk, sign, nodes: readFileSync(join(dir, "nodes.bin")) };
 }
-
-// ---- both keys (12-05): a Safe whose owner is wedgie-pq's BothSigner. The chip's P-256 key signs the Safe tx
-// hash as a WebAuthn message, the SLH-DSA key signs the hash tied to the chain and the owner contract.
-// The REPL again: the stand-in chip derives, and a P-256 key held here stands in for the chip's (it signs the
-// very digest the wedgie hands its chip). Checked: the owner address the wedgie works out is the page's
-// (src/safe/pqaddr.ts), the digest is the WebAuthn message of the Safe tx hash, the SLH-DSA signature is good
-// for BothSigner.slhHash and not for the bare hash, and without "both" nothing changes.
-if (!args.includes("--no-sign") && !Buffer.from(F.file("pqsafe.mpy")).includes("pq_curve")) console.log("     (this PQ Safe Signer is from before version 8: one key, the both-keys part is skipped)");
-else if (!args.includes("--no-sign")) {
-  const { p256 } = await import("@noble/curves/p256");
-  const { sha256 } = await import("@noble/hashes/sha256");
-  const A = await import("../src/safe/pqaddr.ts");
-  const slh = await import("../src/pq/slh.ts");
-  const key = 0xA11CEn, pub = p256.ProjectivePoint.BASE.multiply(key).toAffine();
-  const curve = { x: "0x" + pub.x.toString(16).padStart(64, "0"), y: "0x" + pub.y.toString(16).padStart(64, "0") };
-  const hash = E.safeTxHash(BASE.chainId, BASE.safe, BASE);
-  const auth = E.cat(sha256(new TextEncoder().encode("wedgie.dev")), new Uint8Array([5, 0, 0, 0, 0]));
-  const fields = '"origin":"https://wedgie.dev"';
-  const cdj = `{"type":"webauthn.get","challenge":"${Buffer.from(E.bytes(hash)).toString("base64url")}",${fields}}`;
-  const dg = sha256(E.cat(auth, sha256(new TextEncoder().encode(cdj))));
-  const sg = p256.sign(dg, key);
-  const g = host({ fs: image(F, null, Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), ["main.py"]) });
-  g.until((b) => b.includes(">>> "), 30000, 20);
-  const o = g.exec(`import gc, hashlib, lcd, ui, pqsafe, save, binascii
+/** In the REPL: the stand-in chip, the saves in a dict (no app is running), the key and its saved tree. */
+const STAND = (pk) => `import gc, hashlib, lcd, ui, pqsafe, save, binascii, time
 import wedgie as W
 class C:
     def derive(self, slot, n, data, method=None):
@@ -362,12 +309,92 @@ pqsafe.d = lcd.LCD()
 SAVED = {}
 save.store = lambda k, v: SAVED.__setitem__(k, v)
 save.load = lambda k, d=None: SAVED.get(k, d)
+import os
+save.game = "pqsafe"                # the kept nodes are real files: the app reads them itself, into its own block
+for p in ("/saves", "/saves/pqsafe"):
+    try: os.mkdir(p)
+    except OSError: pass
+def node(i, b):
+    with open("/saves/pqsafe/n%d.bin" % i, "wb") as o: o.write(b)
+f = open("/nodes.bin", "rb")
+for i in range(16): node(i, f.read(1024))
+f.close()
+pqsafe.key = "${pk}"
+print("PK", pqsafe.key, pqsafe.same_key())
 pqsafe.confirm = lambda x: True
 ui.progress = lambda *a, **k: None
-out = []
+`;
+
+// ---- a whole signature, then the RAM searched for the secret (audit 11-30, F5)
+// No app running, the REPL: a chip that derives from a fixed word stands in for the Trust M (its answers are
+// plain bytes, as the real driver's are), the question is answered yes. After it no part of the secret may be
+// anywhere in RAM.
+if (!args.includes("--no-sign") && !args.includes("--only-both")) {
+  const { createHash } = await import("node:crypto");
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const K = await standIn(), lsf = await import("../src/pq/lsf.ts");
+  const secrets = { "the seed's first half": K.seed.subarray(0, 16), "its second half": K.seed.subarray(16, 32) };
+  const g = host({ fs: image(F, null, { ...Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), "nodes.bin": K.nodes }, ["main.py"]) });
+  g.until((b) => b.includes(">>> "), 30000, 20);
+  const find = () => Object.entries(secrets).filter(([, v]) => [v, v.subarray(0, 8), v.subarray(8)].some((x) => Buffer.from(g.chip.mcu.sram.buffer, g.chip.mcu.sram.byteOffset, g.chip.mcu.sram.length).includes(x))).map(([k]) => k);
+  const t0 = g.chip.ms;
+  const o = g.exec(STAND(K.pk) + `W.send = lambda m: print("MSG", m.get("type"), m.get("safeTxHash"), m.get("count"), m.get("error"))
+gc.collect()
+print("FREE", gc.mem_free())
+t = time.ticks_ms()
+pqsafe.on_sign(1, ${JSON.stringify(BASE)})
+print("MS", time.ticks_diff(time.ticks_ms(), t))
+gc.collect()
+print("FREE", gc.mem_free())
+node(7, bytes(1024))
+pqsafe.on_sign(2, ${JSON.stringify(BASE)})
+print("COUNT", pqsafe.count, SAVED.get("count"))
+`, 3600000);
+  const secs = ((g.chip.ms - t0) / 1000).toFixed(1);
+  const m = o.match(/MSG pq_sig (0x[0-9a-f]{64}) 1 /), free = [...o.matchAll(/FREE (\d+)/g)].map((x) => x[1]);
+  const first = o.slice(0, o.indexOf("MS "));
+  const sig = [...first.matchAll(/@sig "([0-9a-f]+)"/g)].map((x) => x[1]).join("");
+  if (!m) console.log("     it said:", JSON.stringify(o.replace(/@sig "[0-9a-f]+"\r?\n/g, "").slice(-600)));
+  check(/PK [0-9a-f]{64} True/.test(o), "the stand-in chip's key is the one made on this computer");
+  check(!!m && sig.length === 2 * lsf.SIG, `a whole signature on the chip: ${sig.length / 2} bytes in ${((o.match(/MS (\d+)/) || [])[1] / 1000).toFixed(1)} s of its time (free heap ${free[0]} B before, ${free[1]} after; ${secs} s with the start)`);
+  check(!!m && sig === K.sign(m[1]).sig, "it is, byte for byte, the signature wedgie-pq's signer makes on this computer");
+  check(!!m && lsf.verify(E.bytes("0x" + K.pk), E.bytes(m[1]), E.bytes("0x" + sig)), "src/pq/lsf.ts (the page's check) says it is good for that key and hash");
+  const second = o.slice(o.indexOf("MS "));
+  check(/MSG error None None (the key's saved tree|the wedgie found a fault)/.test(second) && !/@sig/.test(second), "a damaged saved tree: the signature doesn't check on the wedgie, so an error and no byte of it leaves");
+  check(/COUNT 2 2/.test(o), `each signing is counted and the count saved, the broken one too (${(o.match(/COUNT [^\r\n]*/) || [""])[0]})`);
+  const left = find();
+  check(!left.length, `after signing, the secret is nowhere in the chip's RAM${left.length ? ": FOUND " + left.join(", ") : " (the seed's two halves; whole and in halves)"}`);
+  // the search itself works: put the secret back and look
+  g.exec(`keep = hashlib.sha256(b"leansphincs-f safe owner 0" + b"a test " + b"word").digest()\n`, 20000);
+  check(find().length >= 2, "(the search finds the secret when it is there)");
+}
+
+// ---- both keys (12-05): a Safe whose owner is wedgie-pq's BothSigner. The chip's P-256 key signs the Safe tx
+// hash as a WebAuthn message, the post-quantum key signs the hash tied to the chain and the owner contract.
+// The REPL again: the stand-in chip derives, and a P-256 key held here stands in for the chip's (it signs the
+// very digest the wedgie hands its chip). Checked: the owner address the wedgie works out is the page's
+// (src/safe/pqaddr.ts), the digest is the WebAuthn message of the Safe tx hash, the post-quantum signature is good
+// for BothSigner.slhHash and not for the bare hash, and without "both" nothing changes.
+if (!args.includes("--no-sign") && !Buffer.from(F.file("pqsafe.mpy")).includes("pq_curve")) console.log("     (this PQ Safe Signer is from before version 8: one key, the both-keys part is skipped)");
+else if (!args.includes("--no-sign")) {
+  const { p256 } = await import("@noble/curves/p256");
+  const { sha256 } = await import("@noble/hashes/sha256");
+  const A = await import("../src/safe/pqaddr.ts");
+  const lsf = await import("../src/pq/lsf.ts"), K = await standIn();
+  const key = 0xA11CEn, pub = p256.ProjectivePoint.BASE.multiply(key).toAffine();
+  const curve = { x: "0x" + pub.x.toString(16).padStart(64, "0"), y: "0x" + pub.y.toString(16).padStart(64, "0") };
+  const hash = E.safeTxHash(BASE.chainId, BASE.safe, BASE);
+  const auth = E.cat(sha256(new TextEncoder().encode("wedgie.dev")), new Uint8Array([5, 0, 0, 0, 0]));
+  const fields = '"origin":"https://wedgie.dev"';
+  const cdj = `{"type":"webauthn.get","challenge":"${Buffer.from(E.bytes(hash)).toString("base64url")}",${fields}}`;
+  const dg = sha256(E.cat(auth, sha256(new TextEncoder().encode(cdj))));
+  const sg = p256.sign(dg, key);
+  const g = host({ fs: image(F, null, { ...Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), "nodes.bin": K.nodes }, ["main.py"]) });
+  g.until((b) => b.includes(">>> "), 30000, 20);
+  const o = g.exec(STAND(K.pk) + `out = []
 W.send = lambda m: out.append(m)
-pqsafe.key = pqsafe.public_key()
-print("PK", pqsafe.key)
 T = ${JSON.stringify(BASE)}
 T["both"] = True
 pqsafe.on_sign(1, dict(T))
@@ -399,7 +426,7 @@ gc.collect()
 print("FREE", gc.mem_free())
 `, 3600000);
   const T = (n) => (o.match(new RegExp(`${n} ([^\r\n]*)`)) || [])[1] || "";
-  const pk = T("PK"), both = pk ? A.bothAt(pk, curve) : "";
+  const pk = T("PK").split(" ")[0], both = pk ? A.bothAt(pk, curve) : "";
   if (!T("B2")) console.log("     it said:", JSON.stringify(o.replace(/@sig "[0-9a-f]+"\r?\n/g, "").slice(-900)));
   check(/^error this wedgie has no second key yet/.test(T("B1")), `both keys asked of a wedgie with one: an error, nothing signed (${T("B1")})`);
   check(!!pk && T("O1") === A.ownerAt(pk), `one key: the wedgie's owner address is the page's (${T("O1")})`);
@@ -407,11 +434,11 @@ print("FREE", gc.mem_free())
   check(!!pk && T("O2") === both, `both keys: the wedgie's owner address is the page's (${T("O2")})`);
   check(T("DG") === Buffer.from(dg).toString("hex"), `the chip is handed the WebAuthn message of the Safe tx hash (${T("DG").slice(0, 16)}...)`);
   const want = pk ? A.slhHash(BASE.chainId, both, hash) : "";
-  check(T("B2").startsWith(`pq_sig ${hash} ${want} `), `it says the Safe tx hash, and the hash its SLH-DSA key signed: BothSigner's (${T("B2").slice(0, 40)}...)`);
+  check(T("B2").startsWith(`pq_sig ${hash} ${want} `), `it says the Safe tx hash, and the hash its post-quantum key signed: BothSigner's (${T("B2").slice(0, 40)}...)`);
   const sig = E.bytes("0x" + [...o.slice(o.indexOf("SIGA")).matchAll(/@sig "([0-9a-f]+)"/g)].map((x) => x[1]).join(""));
   const pkb = E.bytes("0x" + pk);
-  check(sig.length === 17088 && slh.verify("128f", pkb, slh.wrap(E.bytes(want)), sig), `the SLH-DSA signature (${sig.length} bytes) is good for that hash`);
-  check(sig.length === 17088 && !slh.verify("128f", pkb, slh.wrap(E.bytes(hash)), sig), "and no good for the Safe tx hash itself: an SLH-DSA-only owner would refuse it");
+  check(sig.length === lsf.SIG && lsf.verify(pkb, E.bytes(want), sig), `the post-quantum signature (${sig.length} bytes) is good for that hash`);
+  check(sig.length === lsf.SIG && !lsf.verify(pkb, E.bytes(hash), sig), "and no good for the Safe tx hash itself: the key's own contract would refuse it");
   const cv = T("CV");
   check(cv.includes(sg.r.toString(16).padStart(64, "0")) && cv.includes(sg.s.toString(16).padStart(64, "0")) && cv.includes(Buffer.from(auth).toString("hex")) && cv.includes("https://wedgie.dev"),
     `the P-256 half comes back whole: r, s, authenticatorData, clientDataFields`);
@@ -419,7 +446,7 @@ print("FREE", gc.mem_free())
   console.log(`     free heap ${free[0]} B before, ${free[1]} after`);
   // --both-out <file>: what the wedgie signed, packed as /pqsafe packs it (src/safe/pq.ts sign), for wedgie-pq's
   // fork test (contracts/test/wedgie.json): the real BothSigner must take these very bytes
-  if (args.includes("--both-out") && sig.length === 17088) {
+  if (args.includes("--both-out") && sig.length === lsf.SIG) {
     const cvm = { r: "0x" + sg.r.toString(16).padStart(64, "0"), s: "0x" + sg.s.toString(16).padStart(64, "0"), authenticatorData: E.hex(auth), clientDataFields: fields };
     writeFileSync(args[args.indexOf("--both-out") + 1], JSON.stringify({ chainId: BASE.chainId, hash, x: curve.x, y: curve.y, seed: "0x" + pk.slice(0, 32), root: "0x" + pk.slice(32),
       owner: both, signature: E.hex(E.encode([E.dynBytes(E.webauthnSig(cvm)), E.dynBytes(sig)])) }, null, 1) + "\n");
@@ -473,6 +500,12 @@ W.send = lambda m: out.append(m)
 SAVED = {}
 save.store = lambda k, v: SAVED.__setitem__(k, v)       # no app is running here: its saves, in a dict
 save.load = lambda k, d=None: SAVED.get(k, d)
+import pqsafe_lsf, binascii
+def pkey():
+    """The key the chip gives now: its P (what same_key compares), and no root. Making the whole key is 7 minutes."""
+    p = pqsafe.parts(); P = bytearray(16); pqsafe_lsf.param(p, P)
+    return binascii.hexlify(P).decode() + "00" * 16
+pqsafe.make_key = lambda mid: pkey()
 def run(f):
     del out[:]; del asked[:]
     try:
@@ -483,14 +516,14 @@ def run(f):
 # 1. a key made as version 5 made it: the secret written, never locked
 c.write(0, c.random(64), erase=True)
 c.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\x00"})
-pqsafe.key = pqsafe.public_key(); pqsafe.locked = False
+pqsafe.key = pkey(); pqsafe.locked = False
 k0 = pqsafe.key
 print("T1", pqsafe.is_locked(), c.m[0xC0])
 ANSWER = False
 r = run(pqsafe.on_lock); print("T2", r.get("type"), asked, c.m[0xC0], pqsafe.locked)
 del c.log[:]
 ANSWER = True
-r = run(pqsafe.on_lock); print("T3", r.get("type"), r.get("locked"), asked, c.log, c.m[0xC0], pqsafe.locked, save.load("locked", None), pqsafe.public_key() == k0)
+r = run(pqsafe.on_lock); print("T3", r.get("type"), r.get("locked"), asked, c.log, c.m[0xC0], pqsafe.locked, save.load("locked", None), pkey() == k0)
 try:
     c.write(0, b"x" * 64, erase=True); print("T4 written")
 except OSError as e:
@@ -506,14 +539,14 @@ c = c2; pqsafe.locked = False
 r = run(pqsafe.on_lock); print("T7", r.get("type"), asked, c.m[0xC0])
 # 3. bytes in the slot that this app didn't set up as its secret: never locked
 c3 = C(); c3.write(0, c3.random(64), erase=True)
-c = c3; pqsafe.key = pqsafe.public_key()
+c = c3; pqsafe.key = pkey()
 r = run(pqsafe.on_lock); print("T8", r.get("type"), r.get("error"), c.m[0xC0])
 # 4. a new key: made, then locked at once
 c4 = C(); c = c4; pqsafe.key = None; pqsafe.locked = False
-r = run(pqsafe.on_make); print("T9", r.get("type"), r.get("locked"), c.m[0xC0], c.m.get(0xD1), c.log, pqsafe.locked, r.get("pk") == pqsafe.public_key())
+r = run(pqsafe.on_make); print("T9", r.get("type"), r.get("locked"), c.m[0xC0], c.m.get(0xD1), c.log, pqsafe.locked, r.get("pk") == pkey())
 # 5. a chip whose slot may always be changed (no closing rule yet): the rule is set first, then the lifecycle
 c5 = C(); c5.m[0xD0] = b"\\x00"; c5.write(0, c5.random(64), erase=True); c5.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\x00"})
-c = c5; pqsafe.key = pqsafe.public_key(); pqsafe.locked = False; del c.log[:]
+c = c5; pqsafe.key = pkey(); pqsafe.locked = False; del c.log[:]
 r = run(pqsafe.on_lock)
 try:
     c.write(0, b"x" * 64, erase=True); w = "written"
@@ -522,17 +555,17 @@ except OSError as e:
 print("T10", r.get("type"), c.log, c.m[0xC0], w)
 # 6. a secret whose derive rule would close at the lock (it works today, never after): opened first, then locked
 c6 = C(); c6.write(0, c6.random(64), erase=True); c6.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\xe1\\xfc\\x07"})
-c = c6; pqsafe.key = pqsafe.public_key(); pqsafe.locked = False; del c.log[:]
+c = c6; pqsafe.key = pkey(); pqsafe.locked = False; del c.log[:]
 k6 = pqsafe.key
-r = run(pqsafe.on_lock); print("T11", r.get("type"), c.log, c.m[0xC0], pqsafe.public_key() == k6)
+r = run(pqsafe.on_lock); print("T11", r.get("type"), c.log, c.m[0xC0], pkey() == k6)
 # 7. a slot something else fixed at 07 with a change rule that stays open: never called locked
 c7 = C(); c7.m[0xD0] = b"\\x00"; c7.write(0, c7.random(64), erase=True); c7.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\x00"}); c7.m[0xC0] = b"\\x07"
-c = c7; pqsafe.key = pqsafe.public_key(); pqsafe.locked = False
+c = c7; pqsafe.key = pkey(); pqsafe.locked = False
 print("T12", pqsafe.is_locked())
 r = run(pqsafe.on_lock); print("T13", r.get("type"), r.get("error"), pqsafe.locked)
 # 8. a slot with an update rule from outside (D8): not locked
 c8 = C(); c8.write(0, c8.random(64), erase=True); c8.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\x00", 0xD8: b"\\x21\\xe0\\xe8"})
-c = c8; pqsafe.key = pqsafe.public_key(); pqsafe.locked = False
+c = c8; pqsafe.key = pkey(); pqsafe.locked = False
 r = run(pqsafe.on_lock); print("T14", r.get("type"), r.get("error"), c.m[0xC0])
 `, 600000);
   const T = (n) => (o.match(new RegExp(`T${n} ([^\r\n]*)`)) || [])[1] || "";

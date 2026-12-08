@@ -3,8 +3,7 @@
 // clawdbotatg/wedgie-pq (the numbers here are from its README). What runs today: /pqsafe (a test, not audited):
 // a Safe whose owner needs two keys, SLH-DSA and the chip's P-256 (12-05). "On chain" lists what is deployed.
 // 12-07 the plan moved to SPHINCS- (leanSphincs-f, nconsigny/SPHINCS-): their verifier, byte for byte. Its factory
-// is on chain; PQ Safe Signer 13 is in its repo, not on the shelf, and /pqsafe doesn't know it yet. When 13
-// ships, "Now" and "On chain" here change with it.
+// is on chain. 12-08: PQ Safe Signer 13 is on the shelf and /pqsafe uses it (firmware 0.3.92 fills its bar).
 // "Try it": a plugged-in wedgie makes an SLH-DSA signature with a throwaway key and this page checks it
 // (src/pq/slh.ts). The signer is /device/pq_slh.mpy, built from wedgie-pq mp/slh/slh.c; it is copied to
 // the wedgie for the test and removed after. Nothing is kept on the wedgie, and no key of its own is used.
@@ -99,12 +98,12 @@ const PAGE = `
   <tr><td>Gas for a Safe to send, both keys</td><td>about 280K</td></tr>
 </table>
 <p>The gas is from a test on a copy of Base. With both keys the test used 610K: about 340K of that is a P-256 check the test had to do in a contract, and Base does it itself for a few thousand. No real send yet.</p>
-<p><b>Not out yet.</b> The signer, the contracts and the wedgie app (${out("https://github.com/clawdbotatg/wedgie-pqsafe", "PQ Safe Signer 13")}) are written, and the factory is on chain. The app is not on the shelf and /pqsafe does not use it. What you can use today is below, with SLH-DSA.</p>
+<p><b>Out since December 8.</b> ${out("https://github.com/clawdbotatg/wedgie-pqsafe", "PQ Safe Signer 13")} is on the shelf and <a href="/pqsafe">/pqsafe</a> uses it. It is a test, not audited. A key and a Safe made with version 12 (SLH-DSA) don't work with 13: empty them first.</p>
 
 <h2>Now: a Safe that needs two keys</h2>
 <p><a href="/pqsafe">wedgie.dev/pqsafe</a> makes a Safe on Ethereum or Base. Its owner is a contract that needs two signatures from your wedgie, of two kinds:</p>
 <ul>
-  <li><b>A post-quantum key</b> (SLH-DSA today, SPHINCS- next). Its secret is locked in the secure chip for good. To sign, it passes through the wedgie's memory, so bad firmware could copy it.</li>
+  <li><b>A post-quantum key</b> (SPHINCS- since December 8, SLH-DSA before). Its secret is locked in the secure chip for good. To sign, it passes through the wedgie's memory, so bad firmware could copy it.</li>
   <li><b>The secure chip's own P-256 key</b>, the kind a passkey uses. It is made in the chip and can't be copied. A quantum computer could break it.</li>
 </ul>
 <p>Each covers the other:</p>
@@ -130,7 +129,7 @@ const PAGE = `
 <ul>
   <li><b>BothSafeFactory</b> makes a wedgie's three contracts and its Safe in one transaction (${SRC("BothSafeFactory")}): ${at("0xAFC14d51bf3aCf40c3c33409eB29e6265E24729b")}</li>
   <li><b>SlhSafeFactory</b> makes a Safe with the post-quantum key alone, the kind from before December 5 (${SRC("SlhSafeFactory")}): ${at("0xe664b6eAD25E3BfC8b054D27b99dcF475dA74947")}. The first one, from November: ${at("0xc7bdA0EF354ff3F547c0DFa15Cd56cfdD6746f62")}</li>
-  <li><b>LeanSafeFactory</b> makes the same for a SPHINCS- key (${SRC("LeanSafeFactory")}). Nothing uses it yet: ${at("0x96dB92D272935825DD7a529Cb46Cd816F2189D99")}</li>
+  <li><b>LeanSafeFactory</b> makes the same for a SPHINCS- key (${SRC("LeanSafeFactory")}). /pqsafe uses it: ${at("0x96dB92D272935825DD7a529Cb46Cd816F2189D99")}</li>
   <li><b>The SPHINCS- check</b>, one for every wedgie, will be at <span class="pq-hex">0x51cc646bd36A19A519e20AffF7E98c9e19a03cd4</span>. It is not there yet: the first key made on a chain puts it there. ${out(SPX, "Their code")}.</li>
   <li><b>The Safe</b> is a plain Safe 1.4.1. Nothing in it is ours.</li>
 </ul>

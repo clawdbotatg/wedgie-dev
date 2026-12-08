@@ -41,7 +41,7 @@ import * as Hist from "../safe/history";
 import * as Pq from "../safe/pq";
 
 // wedgie.dev/pqsafe: this same page, post-quantum (safe/pq.ts). The wedgie runs PQ Safe Signer; its key is a
-// hash-signature key (SLH-DSA) that owns a Safe through an owner contract. Its own routes and its own saved lists.
+// hash-signature key (leanSphincs-f, from SPHINCS-) that owns a Safe through an owner contract. Its own routes and its own saved lists.
 const PQ = Pq.PQ, BASE = PQ ? "/pqsafe" : "/safe", NS = PQ ? "wedgie.pqsafe" : "wedgie.safe", APP = PQ ? Pq.APP : "safe";
 
 // a token logo that doesn't load: its letter instead. A listener, not an inline onerror: the page's script policy
@@ -466,7 +466,7 @@ export function safe(main: HTMLElement) {
     </div></div>
   </section>`;
   const $ = (id: string) => document.getElementById(id)!;
-  if (PQ) main.querySelector(".safe-page")!.insertAdjacentHTML("afterbegin", `<p class="fine"><b>Post-quantum Safe.</b> A test: not audited, small money only. A send is about 3M gas. <a href="/pq">The plan</a></p>`);
+  if (PQ) main.querySelector(".safe-page")!.insertAdjacentHTML("afterbegin", `<p class="fine"><b>Post-quantum Safe.</b> A test: not audited, small money only. Its signatures are checked by <a href="https://github.com/nconsigny/SPHINCS-" target="_blank" rel="noopener">SPHINCS-</a>'s verifier. <a href="/pq">The plan</a></p>`);
   document.getElementById("connect-btn")?.before($("s-me"));   // the wedgie's address sits beside its Connected button
   let key: { x: string; y: string } | null = null, signer = "", signers: string[] = [], wedgie: W.Wedgie | null = null, asking = false, noKey: boolean | string = false;
   // In the iPhone app there's no serial port: the wedgie is reached through its WEDGIE drive (serial/drive.ts).
@@ -560,9 +560,9 @@ export function safe(main: HTMLElement) {
   const eqA = (a: string, b: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
   const isOwner = (a: string) => !!info && !!a && info.owners.some((o) => eqA(o, a));
   // signer = the wedgie's own address; signers = every address its key can own a Safe as (Instant Wallet's two too)
-  let pqOld = "";      // /pqsafe: this key's owner contract from the first factory (Safes made before 12-01)
+  let pqOld = "";      // /pqsafe: an older owner contract of this key's. None since the leanSphincs-f key (12-07)
   // /pqsafe: the wedgie's second key, the chip's own P-256 key (PQ Safe Signer 8). With it `signer` is the owner
-  // contract that needs both keys, and signers[1] the SLH-DSA key's alone (Safes made before: they swap once).
+  // contract that needs both keys, and signers[1] the post-quantum key's alone.
   let pqCurve: Pq.Curve | null = null;
   const pqBoth = () => (PQ && pqCurve && pqPk ? Pq.bothAt(pqPk, pqCurve) : "");
   const mine = (a: string) => signers.some((s) => eqA(s, a)) || eqA(a, pqOld);
@@ -829,7 +829,7 @@ export function safe(main: HTMLElement) {
     else if (!app.length && PQ) h += `<p><b>Post-quantum Safe.</b> A test: not audited, small money only. <a href="/pq">The plan</a></p>
         <p><button class="btn btn-green" id="s-pq-install"${dis()}>Install PQ Safe Signer</button></p>
         <p class="fine">It replaces the app on your wedgie. Put Safe Signer back any time at <a href="/connect">/connect</a>: its key stays in the chip.</p>`;
-    else if (PQ && !key) h += noKey ? `<p><b>This wedgie has no post-quantum key yet.</b></p><p><button class="btn btn-green" id="s-pq-key"${dis()}>Make the key</button></p><p class="fine">The wedgie asks first. Green makes it and locks it in the chip for good.</p>` : "";
+    else if (PQ && !key) h += Pq.old.get(app[0]) ? `<p><b>Update PQ Safe Signer.</b> It now signs with a new kind of key (SPHINCS-): smaller, and far cheaper to send with. This wedgie makes a new key and new Safes. Move any money out of the old Safes first.</p><p><button class="btn btn-green" id="s-pq-install"${dis()}>Update PQ Safe Signer</button></p>` : noKey ? `<p><b>This wedgie has no post-quantum key yet.</b></p><p><button class="btn btn-green" id="s-pq-key"${dis()}>Make the key</button></p><p class="fine">The wedgie asks first. Green makes it and locks it in the chip for good. It takes 7 minutes: keep the wedgie plugged in.</p>` : "";
     else if (PQ && Pq.locked.get(app[0]) === false) h += `<p><b>This key isn't locked in the chip yet.</b> Until it is, an app could erase it, and its Safes' money with it.</p>
         <p><button class="btn btn-green" id="s-pq-lock"${dis()}>Lock the key</button></p><p class="fine">The wedgie asks first: hold green 3 seconds. It's for good: this wedgie keeps this key.</p>`;
     else if (PQ && Pq.curves.get(app[0]) === null) h += `<p><b>This wedgie signs with one key.</b> Add the chip's own key and a Safe needs both: a copied post-quantum key then moves nothing without this wedgie.</p>
@@ -856,7 +856,7 @@ export function safe(main: HTMLElement) {
     $("s-pq-install")?.addEventListener("click", () => job(() => Pq.install(ws[0], say, !!FORK), false));
     $("s-pq-key")?.addEventListener("click", () => job(async () => {
       say("Look at the wedgie. It asks: Make a new key? Green makes it.");
-      await Pq.makeKey(app[0]);
+      await Pq.makeKey(app[0], say);
       say("The key is made."); noKey = false; wedgie = null;
     }, false));
     $("s-pq-lock")?.addEventListener("click", () => job(async () => {
@@ -947,9 +947,6 @@ export function safe(main: HTMLElement) {
       const known = async (c: number, a: string) => { if (await hasCode(c, a) && !rows.some((r) => r.chain === c && eqA(r.addr, a))) { remember(c, a); if (!safeAddr && !listing) findSafes(); } };
       for (const c of IDS) known(c, Pq.safeAt(pk, 0n)).catch(() => {});
       if (cv) for (const c of IDS) known(c, Pq.bothSafeAt(pk, cv, 0n)).catch(() => {});
-      // a Safe the first factory made for this key: its owner is that factory's owner contract (worked out here too)
-      pqOld = Pq.ownerAt(pk, true);
-      for (const c of IDS) known(c, Pq.safeAt(pk, 0n, true)).catch(() => {});
       paintAll();
       if (safeAddr) { checkDeployed(); if (info && info.real && wedgieOwns()) remember(chain, safeAddr); }
       else if (!listing && Date.now() - lastFind > 60_000) findSafes();
@@ -1680,7 +1677,7 @@ export function safe(main: HTMLElement) {
     await propose(safeTx(safeAddr, "0", E.addOwnerData(signer, th)), "wallet", `add owner ${short(signer)} (this wedgie)`);
   }
 
-  /** /pqsafe: a Safe whose owner is the SLH-DSA key alone swaps it for the owner that needs both keys. */
+  /** /pqsafe: a Safe whose owner is the post-quantum key alone swaps it for the owner that needs both keys. */
   async function pqMove() {
     const i = info!, c = chain, both = pqBoth(), cv = pqCurve!;
     const old = i.owners.find((o) => eqA(o, signers[1]) || eqA(o, pqOld));
