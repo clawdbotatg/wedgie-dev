@@ -2,6 +2,9 @@
 // what already runs on a real wedgie and what's left. The long version: docs/RESEARCH-ROTATING-KEY.md and
 // clawdbotatg/wedgie-pq (the numbers here are from its README). What runs today: /pqsafe (a test, not audited):
 // a Safe whose owner needs two keys, SLH-DSA and the chip's P-256 (12-05). "On chain" lists what is deployed.
+// 12-07 the plan moved to SPHINCS- (leanSphincs-f, nconsigny/SPHINCS-): their verifier, byte for byte. Its factory
+// is on chain; PQ Safe Signer 13 is in its repo, not on the shelf, and /pqsafe doesn't know it yet. When 13
+// ships, "Now" and "On chain" here change with it.
 // "Try it": a plugged-in wedgie makes an SLH-DSA signature with a throwaway key and this page checks it
 // (src/pq/slh.ts). The signer is /device/pq_slh.mpy, built from wedgie-pq mp/slh/slh.c; it is copied to
 // the wedgie for the test and removed after. Nothing is kept on the wedgie, and no key of its own is used.
@@ -9,7 +12,8 @@ import * as W from "../serial/wedgies";
 import { takeOver } from "../serial/install";
 import { busy, writeFile } from "../serial/files";
 import type { SlhSet } from "../pq/slh";
-const UPDATED = "December 6, 2026";
+const UPDATED = "December 8, 2026";
+const SPX = "https://github.com/nconsigny/SPHINCS-";
 const PQ = "https://github.com/clawdbotatg/wedgie-pq";
 const DOC = "https://github.com/clawdbotatg/wedgie-dev/blob/main/docs/RESEARCH-ROTATING-KEY.md";
 const out = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
@@ -30,7 +34,7 @@ const PAGE = `
 </ul>
 
 <h2>The fix: hash signatures</h2>
-<p>A quantum computer can't undo a hash. So the wedgie signs with hashes alone, the same family Ethereum's researchers picked for validators. We built two kinds and picked the second, SLH-DSA. The first kind, one-time keys (WOTS):</p>
+<p>A quantum computer can't undo a hash. So the wedgie signs with hashes alone, the same family Ethereum's researchers picked for validators. We built three kinds. The one we are moving to is the third, SPHINCS-. The first kind, one-time keys (WOTS):</p>
 <ul>
   <li><b>One key per signature.</b> Each signature also names the next key, so the key changes with every transaction.</li>
   <li><b>The seed sits in the secure chip.</b> Every key is made from it. A lock stops anything reading it. That lock is not set yet.</li>
@@ -50,7 +54,7 @@ const PAGE = `
 <p>The simple contract above would use SHA-256. That version is not built or timed yet.</p>
 <p>The code: ${out(PQ, "clawdbotatg/wedgie-pq")}. A prototype, not audited. Don't put money on it.</p>
 
-<h2>The one we picked: SLH-DSA</h2>
+<h2>The second: SLH-DSA</h2>
 <p>SLH-DSA is the standard hash signature (NIST FIPS 205). It is the same chains, stacked into a big tree.</p>
 <ul>
   <li><b>One key, for good.</b> It signs as often as you like. No counter, no next key, nothing for the firmware to get wrong.</li>
@@ -76,10 +80,31 @@ const PAGE = `
   <div id="pq-out"></div>
 </div>
 
+<h2>The one we picked: SPHINCS-</h2>
+<p>Since December 7. ${out(SPX, "SPHINCS-")}, by Nicolas Consigny, is the same kind of signature as SLH-DSA with smaller numbers and Ethereum's own hash (keccak). We use its leanSphincs-f set.</p>
+<ul>
+  <li><b>The check on chain is theirs, not ours.</b> The same bytes as their own copy, every one. We wrote only a signer that fits a wedgie. It gives their test answers, byte for byte.</li>
+  <li><b>A quarter of the signature.</b> 4,660 bytes. SLH-DSA's was 17 KB.</li>
+  <li><b>A tenth of the gas.</b> A send with both keys is about 280K. It was about 3M.</li>
+  <li><b>The cost: the key runs out.</b> It is good for 20,000 signatures. The wedgie counts them and warns past 18,000.</li>
+  <li><b>The cost: 7 minutes to make the key,</b> once.</li>
+  <li><b>It is not the NIST standard.</b> Their code says: research, not audited. So is ours.</li>
+</ul>
+<p>Measured on a virtual wedgie in December 2026. Not on a real one yet.</p>
+<table>
+  <tr><td>Signature</td><td>4,660 bytes</td></tr>
+  <tr><td>Make the key, once</td><td>7 minutes</td></tr>
+  <tr><td>Sign</td><td>7 to 9 s</td></tr>
+  <tr><td>Gas for a Safe to send, this key alone</td><td>250K</td></tr>
+  <tr><td>Gas for a Safe to send, both keys</td><td>about 280K</td></tr>
+</table>
+<p>The gas is from a test on a copy of Base. With both keys the test used 610K: about 340K of that is a P-256 check the test had to do in a contract, and Base does it itself for a few thousand. No real send yet.</p>
+<p><b>Not out yet.</b> The signer, the contracts and the wedgie app (${out("https://github.com/clawdbotatg/wedgie-pqsafe", "PQ Safe Signer 13")}) are written, and the factory is on chain. The app is not on the shelf and /pqsafe does not use it. What you can use today is below, with SLH-DSA.</p>
+
 <h2>Now: a Safe that needs two keys</h2>
 <p><a href="/pqsafe">wedgie.dev/pqsafe</a> makes a Safe on Ethereum or Base. Its owner is a contract that needs two signatures from your wedgie, of two kinds:</p>
 <ul>
-  <li><b>A post-quantum key</b> (SLH-DSA). Its secret is locked in the secure chip for good. To sign, it passes through the wedgie's memory, so bad firmware could copy it.</li>
+  <li><b>A post-quantum key</b> (SLH-DSA today, SPHINCS- next). Its secret is locked in the secure chip for good. To sign, it passes through the wedgie's memory, so bad firmware could copy it.</li>
   <li><b>The secure chip's own P-256 key</b>, the kind a passkey uses. It is made in the chip and can't be copied. A quantum computer could break it.</li>
 </ul>
 <p>Each covers the other:</p>
@@ -95,7 +120,8 @@ const PAGE = `
   <li>The signer works every part out twice and compares. A glitch can't make it sign something wrong.</li>
   <li>The signer and the contract both give NIST's test answers, byte for byte.</li>
   <li>A Safe made before December 5 has the post-quantum key alone. It keeps working, and /pqsafe can make it need both. Its address stays.</li>
-  <li>A model (Claude Mythos) reviewed the post-quantum part three times. ${out(PQ + "/blob/master/PLAN-AUDIT.md", "What it found and what was done")}. The two-key contract is not reviewed yet.</li>
+  <li>Moving to SPHINCS- means a new key and a new Safe. Move the money out of this one first.</li>
+  <li>A model (Claude Mythos) reviewed the SLH-DSA part three times. ${out(PQ + "/blob/master/PLAN-AUDIT.md", "What it found and what was done")}. The two-key contract is not reviewed yet.</li>
 </ul>
 <p><b>No person has audited it. Small money only.</b></p>
 
@@ -104,9 +130,11 @@ const PAGE = `
 <ul>
   <li><b>BothSafeFactory</b> makes a wedgie's three contracts and its Safe in one transaction (${SRC("BothSafeFactory")}): ${at("0xAFC14d51bf3aCf40c3c33409eB29e6265E24729b")}</li>
   <li><b>SlhSafeFactory</b> makes a Safe with the post-quantum key alone, the kind from before December 5 (${SRC("SlhSafeFactory")}): ${at("0xe664b6eAD25E3BfC8b054D27b99dcF475dA74947")}. The first one, from November: ${at("0xc7bdA0EF354ff3F547c0DFa15Cd56cfdD6746f62")}</li>
+  <li><b>LeanSafeFactory</b> makes the same for a SPHINCS- key (${SRC("LeanSafeFactory")}). Nothing uses it yet: ${at("0x96dB92D272935825DD7a529Cb46Cd816F2189D99")}</li>
+  <li><b>The SPHINCS- check</b>, one for every wedgie, will be at <span class="pq-hex">0x51cc646bd36A19A519e20AffF7E98c9e19a03cd4</span>. It is not there yet: the first key made on a chain puts it there. ${out(SPX, "Their code")}.</li>
   <li><b>The Safe</b> is a plain Safe 1.4.1. Nothing in it is ours.</li>
 </ul>
-<p>Each wedgie gets three small contracts of its own. No one can change them: the keys are set when they are made.</p>
+<p>Each wedgie gets three small contracts of its own. These are today's, with SLH-DSA. No one can change them: the keys are set when they are made.</p>
 <ul>
   <li><b>SlhSigner</b> holds the post-quantum public key and checks its signatures (${SRC("SlhSigner")}).</li>
   <li><b>Safe's passkey signer</b> holds the P-256 public key and checks its signatures. It is Safe's own contract, from ${out("https://etherscan.io/address/0x1d31F259eE307358a26dFb23EB365939E8641195#code", "Safe's factory")}.</li>
@@ -122,11 +150,12 @@ const PAGE = `
 
 <h2>The plan</h2>
 <ol>
-  <li>Pick one: one-time keys or SLH-DSA. Done: SLH-DSA.</li>
+  <li>Pick one. Done: SLH-DSA first, then SPHINCS- (December 7).</li>
   <li>The owner contract and its tests. Done.</li>
   <li>Lock the seed in the secure chip. Done: that write is permanent.</li>
   <li>Need the chip's P-256 key too. Done: PQ Safe Signer 8.</li>
-  <li>A review of the two-key contract.</li>
+  <li>SPHINCS- in place of SLH-DSA. Written, and its factory is on chain. Left: time it on a real wedgie, put PQ Safe Signer 13 on the shelf, teach <a href="/pqsafe">/pqsafe</a>.</li>
+  <li>A review of the two-key contract and of our SPHINCS- signer.</li>
   <li>An address that stays the same when the key changes.</li>
   <li>Safe Signer and <a href="/safe">/safe</a>. A test app and <a href="/pqsafe">/pqsafe</a> for now.</li>
   <li>An audit by people.</li>
