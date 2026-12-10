@@ -267,13 +267,14 @@ for (const [what, np, t] of L2) {
 // ---- all of it at once, with the longest numbers there are: every page shown, nothing lost
 const ALL = { ...BASE, chainId: "115792089237316195423570985008687907853269984665640564039457584007913129639935", to: SAFE, value: "115792089237316195423570985008687907853269984665640564039457584007913129639935",
   operation: 1, data: "0x" + "ab".repeat(2000), gasPrice: "1", gasToken: TOKEN, refundReceiver: EVIL };
-r = sign(ALL, ["tap", "tap", "tap", "tap", "tap"], "all");
-const n = r.pages.length;
-check(!r.got && n >= 2 && r.pages.every((p) => p.bg === "red"), `everything at once: ${n} pages, all red, taps never sign (${say(r)})`);
+// Every red page is held (version 17, audit 12-10, A7): a tap or a short hold doesn't get past the first one.
+r = sign(ALL, ["tap", "tap", 3300]);
+check(!r.got && r.pages.length === 1 && r.pages[0].bg === "red", `everything at once: taps and a 3.3 s hold don't get past the first red page (${say(r)})`);
 clear();
-r = sign(ALL, [...Array(n - 1).fill("tap"), 6400], null, 40000);
-check(atChip(r), `everything at once: next through ${n - 1} page(s), a 6.4 s hold on the last: reached the chip (${say(r)})`);
-r = sign(ALL, ["tap", "no"]);
+r = sign(ALL, Array(8).fill(6400), "all", 40000);
+const n = r.pages.length;
+check(atChip(r) && n >= 2 && r.pages.every((p) => p.bg === "red"), `everything at once: ${n} pages, all red, a 6.4 s hold on each: reached the chip (${say(r)})`);
+r = sign(ALL, [6400, "no"]);
 check(r.got?.type === "refused", `everything at once: red on the second page says no (${say(r)})`);
 
 // ---- a plain send with the longest amount: all of it on the page
