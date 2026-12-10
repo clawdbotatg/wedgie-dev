@@ -207,13 +207,30 @@ const withClear = async (t) => [t, await Clear.bundle(hi.pq_clear, t.chainId, t)
   check(!r.got && r.pages[0]?.bg === "red", `the same with no bundle: a red page, a tap and a 3.3 s hold don't sign (${say(r)})`);
   clear();
 }
-for (const [what, slug, data] of [["add an owner", "addowner", E.addOwnerData(OWNER, 1)], ["remove an owner", "removeowner", E.removeOwnerData(E.SENTINEL, OWNER, 1)]]) {
+// A new owner (audit 12-10, A1). This wedgie's own owner contract: "THIS wedgie", one press. Anyone else's: a red
+// page after it, hold 6 s, alone or inside a batch. Version 15 and before took a stranger with one press.
+check(/^0x[0-9a-fA-F]{40}$/.test(hi.pq_owner || ""), `hello gives its owner contract (${hi.pq_owner})`);
+for (const [what, slug, data] of [["add this wedgie as an owner", "addme", E.addOwnerData(hi.pq_owner, 1)], ["remove an owner", "removeowner", E.removeOwnerData(E.SENTINEL, OWNER, 1)]]) {
   const [t, cb] = await withClear({ ...BASE, to: SAFE, value: "0", data });
   check(!!cb, `a bundle for "${what}" (${cb ? cb.length / 2 : 0} B)`);
   r = sign(t, ["no"], slug, 0, cb);
   check(r.got?.type === "refused" && r.pages.length === 1 && r.pages[0].bg === "black", `${what}, read: 1 black page, red says no (${say(r)})`);
   r = sign(t, ["tap"], null, 40000, cb);
   check(atChip(r) && r.pages.length === 1, `${what}, read: one press of green: reached the chip (${say(r)})`);
+}
+{
+  const { asSafeTx } = await import("clear-signing-safe-kit");
+  const b = asSafeTx([{ to: TO, value: 10n ** 15n, data: "0x" }, { to: SAFE, value: 0n, data: E.call("swapOwner(address,address,address)", [E.aword(E.SENTINEL), E.aword(hi.pq_owner), E.aword(OWNER)]) }]);
+  for (const [what, slug, tx] of [["add an owner that isn't this wedgie's", "addowner", { ...BASE, to: SAFE, value: "0", data: E.addOwnerData(OWNER, 1) }],
+    ["a batch that swaps this wedgie for someone else", "swapbatch", { ...BASE, to: b.to, value: String(b.value), data: b.data, operation: b.operation }]]) {
+    const [t, cb] = await withClear(tx);
+    r = sign(t, [...Array(8).fill("tap"), 3300], slug, 0, cb);
+    const np = r.pages.length;
+    check(!r.got && np >= 2 && r.pages[np - 1].bg === "red", `${what}: ${np} pages, the last red; taps and a 3.3 s hold don't sign (${say(r)})`);
+    clear();
+    r = sign(t, [...Array(np - 1).fill("tap"), 6400], null, 40000, cb);
+    check(atChip(r) && r.pages.length === np, `${what}: a 6.4 s hold on the last: reached the chip (${say(r)})`);
+  }
 }
 {     // a batch: a USDC send and an ETH send, one page each
   const calls = [{ to: USDC, value: 0n, data: E.call("transfer(address,uint256)", [E.aword(TO), E.word(1_000000n)]) }, { to: TO, value: 10n ** 15n, data: "0x" }];
