@@ -1259,6 +1259,9 @@ export function safe(main: HTMLElement) {
     // post-quantum: the factory makes the owner contract and a Safe it alone owns (number 0 first)
     // with the chip's second key: the factory whose Safes need both
     if (OLD) throw new Error("This page is for old Safes. Make a new one at wedgie.dev/pqsafe.");
+    // /pqsafe makes no Safe that needs only the post-quantum key (Austin, 12-10; the audit: one key, one job).
+    // One made before still opens here and moves to both keys.
+    if (PQ && !pqCurve) throw new Error("Add the chip key first: a new Safe needs both of this wedgie's keys.");
     const two = PQ && !!pqCurve;
     if (two && !(await hasCode(c, Pq.BOTH_FACTORY))) throw new Error(`Safes that need both keys can't be made on ${CHAINS[c].name} yet.`);
     const first = PQ && !(await hasCode(c, two ? Pq.bothSafeAt(pqPk, pqCurve!, 0n) : Pq.safeAt(pqPk, 0n)));
