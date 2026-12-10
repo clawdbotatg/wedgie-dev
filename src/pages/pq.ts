@@ -6,6 +6,11 @@
 // is on chain. 12-08: PQ Safe Signer 13 is on the shelf and /pqsafe uses it (firmware 0.3.92 fills its bar); a real
 // wedgie made a key and a Safe on Ethereum and sent ETH (302,704 gas). "Live now" and "On chain" say what is out,
 // with every contract linked. All of them are verified on Etherscan (12-08), Safe's passkey signer proxy too.
+// 12-10: they pinned the compiler to 0.8.39, so the check has new bytes and a new address (0x1411...28cD); the
+// factory too (0x5851...cc44). Both on Ethereum and Base, verified.
+// 12-09: the Ethereum Foundation put out leanSPHINCS (ethereum/lean-sphincs) with a Lean proof of the scheme.
+// Austin: move to it tonight. PQ Safe Signer 14 signs with it; their verifier and our SphincsSafeFactory are on
+// Ethereum and Base, verified. The numbers are from a virtual wedgie; no real wedgie has sent with 14 yet.
 // "Try it": a plugged-in wedgie makes an SLH-DSA signature with a throwaway key and this page checks it
 // (src/pq/slh.ts). The signer is /device/pq_slh.mpy, built from wedgie-pq mp/slh/slh.c; it is copied to
 // the wedgie for the test and removed after. Nothing is kept on the wedgie, and no key of its own is used.
@@ -13,8 +18,9 @@ import * as W from "../serial/wedgies";
 import { takeOver } from "../serial/install";
 import { busy, writeFile } from "../serial/files";
 import type { SlhSet } from "../pq/slh";
-const UPDATED = "December 8, 2026";
+const UPDATED = "December 10, 2026";
 const SPX = "https://github.com/nconsigny/SPHINCS-";
+const EF = "https://github.com/ethereum/lean-sphincs";
 const PQ = "https://github.com/clawdbotatg/wedgie-pq";
 const DOC = "https://github.com/clawdbotatg/wedgie-dev/blob/main/docs/RESEARCH-ROTATING-KEY.md";
 const out = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
@@ -30,20 +36,21 @@ const PAGE = `
 <p>A big enough quantum computer could work out a wedgie's key from any signature it has made. None can today. A Safe should outlast the day one can. This is how we plan to get there.</p>
 
 <h2>Live now</h2>
-<p><a href="/pqsafe">wedgie.dev/pqsafe</a> makes a Safe on Ethereum or Base that needs two signatures from your wedgie. It needs firmware 0.3.92 and PQ Safe Signer 13.</p>
+<p><a href="/pqsafe">wedgie.dev/pqsafe</a> makes a Safe on Ethereum or Base that needs two signatures from your wedgie. It needs firmware 0.3.92 and PQ Safe Signer 14.</p>
 <ul>
-  <li><b>A post-quantum signature:</b> leanSphincs-f, from ${out(SPX, "SPHINCS-")} by Nicolas Consigny. 4,660 bytes, hashes only (keccak256).</li>
+  <li><b>A post-quantum signature:</b> ${out(EF, "leanSPHINCS")}, the Ethereum Foundation's. 5,646 bytes, hashes only (keccak256). The scheme is proven secure in Lean.</li>
   <li><b>A P-256 signature</b> from the secure chip, the kind a passkey makes.</li>
   <li><b>The Safe needs both.</b> One contract checks each, and the Safe's owner says yes only when both do.</li>
-  <li><b>It has run for real.</b> December 8: a wedgie made its key (7 minutes), made a Safe on Ethereum and sent ETH. ${out("https://etherscan.io/tx/" + TX, "That send")} used 302,704 gas.</li>
+  <li><b>The check on chain is the Ethereum Foundation's,</b> unchanged.</li>
+  <li><b>New on December 10.</b> Tested on a virtual wedgie and on copies of Ethereum and Base. No real wedgie has sent with it yet. The version before it did: ${out("https://etherscan.io/tx/" + TX, "a send on Ethereum")}, December 8.</li>
   <li><b>Every contract is listed under <a href="#pq-chain">On chain</a>,</b> with its code on Etherscan.</li>
 </ul>
 <p>Know this before you use it:</p>
 <ul>
-  <li><b>Not audited.</b> Small money only.</li>
+  <li><b>Not audited.</b> Small money only. leanSPHINCS is under audit and may change: then this needs a new key and a new Safe.</li>
   <li><b>No backup.</b> The key's seed is locked in the secure chip and can't be copied out. Lose the wedgie and the Safe is stuck.</li>
-  <li><b>The key runs out.</b> It is good for 20,000 signatures. The wedgie counts them.</li>
-  <li><b>The wedgie keeps 16 KB of the key's tree in its saves.</b> If that is lost it can't sign. It can be made again from the chip, but the app can't do that yet.</li>
+  <li><b>The key runs out.</b> It is good for 340,000 signatures. The wedgie counts them.</li>
+  <li><b>The wedgie keeps 18 KB of the key's tree in its saves.</b> If that is lost it can't sign. It can be made again from the chip, but the app can't do that yet.</li>
   <li><b>Bad firmware could copy the post-quantum key</b> while it signs. It can't copy the P-256 key, and the Safe needs both.</li>
 </ul>
 
@@ -55,7 +62,7 @@ const PAGE = `
 </ul>
 
 <h2>The fix: hash signatures</h2>
-<p>A quantum computer can't undo a hash. So the wedgie signs with hashes alone, the same family Ethereum's researchers picked for validators. We built three kinds. The one in use is the third, SPHINCS-. The first kind, one-time keys (WOTS):</p>
+<p>A quantum computer can't undo a hash. So the wedgie signs with hashes alone, the same family Ethereum's researchers picked for validators. We built four kinds. The one in use is the fourth, leanSPHINCS. The first kind, one-time keys (WOTS):</p>
 <ul>
   <li><b>One key per signature.</b> Each signature also names the next key, so the key changes with every transaction.</li>
   <li><b>The seed sits in the secure chip.</b> Every key is made from it. A lock stops anything reading it. That lock is not set yet.</li>
@@ -101,8 +108,30 @@ const PAGE = `
   <div id="pq-out"></div>
 </div>
 
-<h2>The one we picked: SPHINCS-</h2>
-<p>Since December 7. ${out(SPX, "SPHINCS-")}, by Nicolas Consigny, is the same kind of signature as SLH-DSA with smaller numbers and Ethereum's own hash (keccak). We use its leanSphincs-f set.</p>
+<h2>The one in use: leanSPHINCS</h2>
+<p>Since December 10. ${out(EF, "leanSPHINCS")} is the Ethereum Foundation's hash signature for Ethereum. It came out with a proof, checked by a computer (Lean 4), that the scheme is secure.</p>
+<ul>
+  <li><b>The scheme is proven.</b> 143 bits of security, for 340,000 signatures a key. No other one here has that.</li>
+  <li><b>The check on chain is theirs, not ours.</b> Their bytes, every one. We wrote a signer that fits a wedgie. It gives their test answers, byte for byte.</li>
+  <li><b>What is ours on chain:</b> a small contract that holds the key and asks their check (${SRC("LeanKey")}), and BothSigner. Neither is audited.</li>
+  <li><b>The proof is of the scheme.</b> It does not cover their contract's code, our two contracts or our signer.</li>
+  <li><b>The cost:</b> a bigger signature than SPHINCS- (5,646 bytes, not 4,660) and slower signing.</li>
+  <li><b>The wedgie signs twice</b> and sends the signature only if both are the same. One check is not enough: a fault can make a signature that checks and still weakens the key. A new key signs a test first, before it shows an address.</li>
+  <li><b>It is under audit</b> and may change. Their page says: do not use in production.</li>
+</ul>
+<p>December 2026, on a virtual wedgie and a copy of Ethereum. Not yet on a real wedgie.</p>
+<table>
+  <tr><td>Signature</td><td>5,646 bytes</td></tr>
+  <tr><td>Signatures a key is good for</td><td>340,000</td></tr>
+  <tr><td>Make the key, once</td><td>3 minutes</td></tr>
+  <tr><td>Sign, virtual wedgie (it signs twice and compares)</td><td>40 s</td></tr>
+  <tr><td>Their check alone</td><td>82K gas</td></tr>
+  <tr><td>A Safe sends, this key alone</td><td>318K gas</td></tr>
+</table>
+<p><b>Out since December 10.</b> ${out("https://github.com/clawdbotatg/wedgie-pqsafe", "PQ Safe Signer 14")} is on the shelf and <a href="/pqsafe">/pqsafe</a> uses it. A key and a Safe made with version 13 or before don't work with 14: empty them first.</p>
+
+<h2>The third: SPHINCS-</h2>
+<p>December 7 to 9. ${out(SPX, "SPHINCS-")}, by Nicolas Consigny, is the same kind of signature as SLH-DSA with smaller numbers and Ethereum's own hash (keccak). We use its leanSphincs-f set.</p>
 <ul>
   <li><b>The check on chain is theirs, not ours.</b> The same bytes as their own copy, every one. We wrote only a signer that fits a wedgie. It gives their test answers, byte for byte.</li>
   <li><b>A quarter of the signature.</b> 4,660 bytes. SLH-DSA's was 17 KB.</li>
@@ -119,12 +148,12 @@ const PAGE = `
   <tr><td>Gas for a Safe to send, both keys</td><td>302,704 (${out("https://etherscan.io/tx/" + TX, "the send")})</td></tr>
   <tr><td>Gas for a Safe to send, this key alone</td><td>250K, on a copy of Base</td></tr>
 </table>
-<p><b>Out since December 8.</b> ${out("https://github.com/clawdbotatg/wedgie-pqsafe", "PQ Safe Signer 13")} is on the shelf and <a href="/pqsafe">/pqsafe</a> uses it. It is a test, not audited. A key and a Safe made with version 12 (SLH-DSA) don't work with 13: empty them first.</p>
+<p>PQ Safe Signer 13 used it, December 8 and 9. Version 14 does not.</p>
 
 <h2>Now: a Safe that needs two keys</h2>
 <p><a href="/pqsafe">wedgie.dev/pqsafe</a> makes a Safe on Ethereum or Base. Its owner is a contract that needs two signatures from your wedgie, of two kinds:</p>
 <ul>
-  <li><b>A post-quantum key</b> (SPHINCS- since December 8, SLH-DSA before). Its secret is locked in the secure chip for good. To sign, it passes through the wedgie's memory, so bad firmware could copy it.</li>
+  <li><b>A post-quantum key</b> (leanSPHINCS since December 10; SPHINCS- and SLH-DSA before). Its secret is locked in the secure chip for good. To sign, it passes through the wedgie's memory, so bad firmware could copy it.</li>
   <li><b>The secure chip's own P-256 key</b>, the kind a passkey uses. It is made in the chip and can't be copied. A quantum computer could break it.</li>
 </ul>
 <p>Each covers the other:</p>
@@ -135,30 +164,36 @@ const PAGE = `
 </ul>
 <p>How it runs:</p>
 <ul>
-  <li>The wedgie shows each transaction in words, the way Safe Signer does. Then it signs with both keys, in a few seconds.</li>
-  <li>The owner contract checks both signatures on chain. A send costs about 300K gas.</li>
+  <li>The wedgie shows each transaction in words, the way Safe Signer does. Then it signs with both keys, in under a minute.</li>
+  <li>The owner contract checks both signatures on chain.</li>
   <li>Before a signature leaves the wedgie, the wedgie checks it the way the contract will. A glitch can't let a wrong one out.</li>
-  <li>The check on chain is SPHINCS-'s own. Our signer gives their test answers, byte for byte.</li>
-  <li>Keys and Safes from version 12 and before (SLH-DSA) don't work with 13. Their contracts are still on chain, listed below.</li>
-  <li>A model (Claude Mythos) reviewed the SLH-DSA part three times. ${out(PQ + "/blob/master/PLAN-AUDIT.md", "What it found and what was done")}. The two-key contract and our SPHINCS- signer are not reviewed yet.</li>
+  <li>The check on chain is the Ethereum Foundation's own. Our signer gives their test answers, byte for byte.</li>
+  <li>Keys and Safes from version 13 and before don't work with 14. Their contracts are still on chain, listed below.</li>
+  <li>A model (Claude Mythos) reviewed the SLH-DSA part three times. ${out(PQ + "/blob/master/PLAN-AUDIT.md", "What it found and what was done")}. The two-key contract, the key's contract and our leanSPHINCS signer are not reviewed yet.</li>
 </ul>
 <p><b>No person has audited it. Small money only.</b></p>
 
 <h2 id="pq-chain">On chain</h2>
 <p>Every contract below has its code on Etherscan, and the links go to it. One doesn't: the first factory, from November.</p>
-<p>Shared by every wedgie:</p>
+<p>Shared by every wedgie, since December 10:</p>
 <ul>
-  <li><b>LeanSafeFactory</b> makes a wedgie's three contracts and its Safe in one transaction (${SRC("LeanSafeFactory")}): ${at("0x96dB92D272935825DD7a529Cb46Cd816F2189D99")}</li>
-  <li><b>The SPHINCS- check</b> (LeanSphincsFAsm) checks every leanSphincs-f signature. It is theirs, unchanged (${THEIRS("keccak/LeanSphincs-FAsm")}): ${at("0x51cc646bd36A19A519e20AffF7E98c9e19a03cd4", false)}. On Base it will be at the same address: the first key made there puts it there.</li>
+  <li><b>The leanSPHINCS check</b> checks every signature. It is the Ethereum Foundation's, unchanged (${out(EF + "/blob/main/evm/src/LeanSphincs.sol", "their code")}): ${at("0x141120F50842B1334d7237d300cc5Dd003eA28cD")}</li>
+  <li><b>SphincsSafeFactory</b> makes a wedgie's three contracts and its Safe in one transaction (${SRC("SphincsSafeFactory")}): ${at("0x5851516b5f65f1fDE632568F0dc6e35F81A8cc44")}. No Safe ever asks it anything.</li>
   <li><b>The Safe</b> is a plain Safe 1.4.1. Nothing in it is ours.</li>
 </ul>
 <p>Each wedgie gets three small contracts of its own. No one can change them: the keys are set when they are made.</p>
 <ul>
-  <li><b>SphincsOwnerAccount</b> holds the post-quantum public key and asks the SPHINCS- check about each signature. It is theirs, unchanged (${THEIRS("SphincsOwnerAccount")}).</li>
+  <li><b>LeanKey</b> holds the post-quantum public key and asks the leanSPHINCS check about each signature. Ours, 38 lines, not audited (${SRC("LeanKey")}).</li>
   <li><b>Safe's passkey signer</b> holds the P-256 public key and checks its signatures. It is Safe's own contract, from ${out("https://etherscan.io/address/0x1d31F259eE307358a26dFb23EB365939E8641195#code", "Safe's factory")}.</li>
-  <li><b>BothSigner</b> is the Safe's owner. It says yes only when the other two both say yes (${SRC("BothSigner")}).</li>
+  <li><b>BothSigner</b> is the Safe's owner. It says yes only when the other two both say yes. Ours, 52 lines, not audited (${SRC("BothSigner")}).</li>
 </ul>
-<p>One to look at, on Ethereum. It is the Safe from "Live now":</p>
+<p>December 7 to 9, with SPHINCS-. Still on chain; /pqsafe no longer makes them:</p>
+<ul>
+  <li><b>LeanSafeFactory</b> (${SRC("LeanSafeFactory")}): ${at("0x96dB92D272935825DD7a529Cb46Cd816F2189D99")}</li>
+  <li><b>The SPHINCS- check</b> (LeanSphincsFAsm), theirs, unchanged (${THEIRS("keccak/LeanSphincs-FAsm")}): ${at("0x51cc646bd36A19A519e20AffF7E98c9e19a03cd4", false)}</li>
+  <li>Each key's <b>SphincsOwnerAccount</b>, theirs, unchanged (${THEIRS("SphincsOwnerAccount")}).</li>
+</ul>
+<p>One of its Safes, on Ethereum. It made the send under "Live now":</p>
 <ul>
   <li>The Safe: ${at("0x9eaa6A93981F3303dd4b4020B7e6d3F7196c808E", false)}</li>
   <li>Its owner, a BothSigner: ${at("0xdFC1524431fc31065b1E362fADDe08dA19C7c2E4", false)}</li>
@@ -175,13 +210,15 @@ const PAGE = `
 
 <h2>The plan</h2>
 <ol>
-  <li>Pick one. Done: SLH-DSA first, then SPHINCS- (December 7).</li>
+  <li>Pick one. Done: SLH-DSA first, then SPHINCS- (December 7), then leanSPHINCS (December 10).</li>
   <li>The owner contract and its tests. Done.</li>
   <li>Lock the seed in the secure chip. Done: that write is permanent.</li>
   <li>Need the chip's P-256 key too. Done: PQ Safe Signer 8.</li>
   <li>SPHINCS- in place of SLH-DSA. Done: PQ Safe Signer 13, December 8. A real wedgie has sent ETH from a Safe on Ethereum.</li>
+  <li>The Ethereum Foundation's leanSPHINCS in place of SPHINCS-. Done: PQ Safe Signer 14, December 10. Next: a real send from a real wedgie.</li>
   <li>Make the saved tree again from the chip when it is lost.</li>
-  <li>A review of the two-key contract and of our SPHINCS- signer.</li>
+  <li>A review of our two contracts and of our signer.</li>
+  <li>Safe's own contract for two keys in place of ours, when Safe ships one.</li>
   <li>An address that stays the same when the key changes.</li>
   <li>Safe Signer and <a href="/safe">/safe</a>. A test app and <a href="/pqsafe">/pqsafe</a> for now.</li>
   <li>An audit by people.</li>

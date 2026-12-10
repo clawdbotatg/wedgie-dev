@@ -41,7 +41,7 @@ import * as Hist from "../safe/history";
 import * as Pq from "../safe/pq";
 
 // wedgie.dev/pqsafe: this same page, post-quantum (safe/pq.ts). The wedgie runs PQ Safe Signer; its key is a
-// hash-signature key (leanSphincs-f, from SPHINCS-) that owns a Safe through an owner contract. Its own routes and its own saved lists.
+// hash-signature key (leanSPHINCS, the Ethereum Foundation's) that owns a Safe through an owner contract. Its own routes and its own saved lists.
 const PQ = Pq.PQ, BASE = PQ ? "/pqsafe" : "/safe", NS = PQ ? "wedgie.pqsafe" : "wedgie.safe", APP = PQ ? Pq.APP : "safe";
 
 // a token logo that doesn't load: its letter instead. A listener, not an inline onerror: the page's script policy
@@ -466,7 +466,7 @@ export function safe(main: HTMLElement) {
     </div></div>
   </section>`;
   const $ = (id: string) => document.getElementById(id)!;
-  if (PQ) main.querySelector(".safe-page")!.insertAdjacentHTML("afterbegin", `<p class="fine"><b>Post-quantum Safe.</b> A test: not audited, small money only. Its signatures are checked by <a href="https://github.com/nconsigny/SPHINCS-" target="_blank" rel="noopener">SPHINCS-</a>'s verifier. <a href="/pq">The plan</a></p>`);
+  if (PQ) main.querySelector(".safe-page")!.insertAdjacentHTML("afterbegin", `<p class="fine"><b>Post-quantum Safe.</b> A test: not audited, small money only. Its signatures are checked by the Ethereum Foundation's <a href="https://github.com/ethereum/lean-sphincs" target="_blank" rel="noopener">leanSPHINCS</a> verifier. <a href="/pq">The plan</a></p>`);
   document.getElementById("connect-btn")?.before($("s-me"));   // the wedgie's address sits beside its Connected button
   let key: { x: string; y: string } | null = null, signer = "", signers: string[] = [], wedgie: W.Wedgie | null = null, asking = false, noKey: boolean | string = false;
   // In the iPhone app there's no serial port: the wedgie is reached through its WEDGIE drive (serial/drive.ts).
@@ -560,7 +560,7 @@ export function safe(main: HTMLElement) {
   const eqA = (a: string, b: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
   const isOwner = (a: string) => !!info && !!a && info.owners.some((o) => eqA(o, a));
   // signer = the wedgie's own address; signers = every address its key can own a Safe as (Instant Wallet's two too)
-  let pqOld = "";      // /pqsafe: an older owner contract of this key's. None since the leanSphincs-f key (12-07)
+  let pqOld = "";      // /pqsafe: an older owner contract of this key's. None since the leanSPHINCS key (12-09)
   // /pqsafe: the wedgie's second key, the chip's own P-256 key (PQ Safe Signer 8). With it `signer` is the owner
   // contract that needs both keys, and signers[1] the post-quantum key's alone.
   let pqCurve: Pq.Curve | null = null;
@@ -829,13 +829,16 @@ export function safe(main: HTMLElement) {
     else if (!app.length && PQ) h += `<p><b>Post-quantum Safe.</b> A test: not audited, small money only. <a href="/pq">The plan</a></p>
         <p><button class="btn btn-green" id="s-pq-install"${dis()}>Install PQ Safe Signer</button></p>
         <p class="fine">It replaces the app on your wedgie. Put Safe Signer back any time at <a href="/connect">/connect</a>: its key stays in the chip.</p>`;
-    else if (PQ && !key) h += Pq.old.get(app[0]) ? `<p><b>Update PQ Safe Signer.</b> It now signs with a new kind of key (SPHINCS-): smaller, and far cheaper to send with. This wedgie makes a new key and new Safes. Move any money out of the old Safes first.</p><p><button class="btn btn-green" id="s-pq-install"${dis()}>Update PQ Safe Signer</button></p>` : noKey ? `<p><b>This wedgie has no post-quantum key yet.</b></p><p><button class="btn btn-green" id="s-pq-key"${dis()}>Make the key</button></p><p class="fine">The wedgie asks first. Green makes it and locks it in the chip for good. It takes 7 minutes: keep the wedgie plugged in.</p>` : "";
+    else if (PQ && !key) h += Pq.old.get(app[0]) ? `<p><b>Update PQ Safe Signer.</b> It now signs with a new kind of key (leanSPHINCS, the Ethereum Foundation's): the scheme is proven secure. This wedgie makes a new key and new Safes. Move any money out of the old Safes first.</p><p><button class="btn btn-green" id="s-pq-install"${dis()}>Update PQ Safe Signer</button></p>` : noKey ? `<p><b>This wedgie has no post-quantum key yet.</b></p><p><button class="btn btn-green" id="s-pq-key"${dis()}>Make the key</button></p><p class="fine">The wedgie asks first. Green makes it and locks it in the chip for good. It takes 3 minutes: keep the wedgie plugged in.</p>` : "";
     else if (PQ && Pq.locked.get(app[0]) === false) h += `<p><b>This key isn't locked in the chip yet.</b> Until it is, an app could erase it, and its Safes' money with it.</p>
         <p><button class="btn btn-green" id="s-pq-lock"${dis()}>Lock the key</button></p><p class="fine">The wedgie asks first: hold green 3 seconds. It's for good: this wedgie keeps this key.</p>`;
     else if (PQ && Pq.curves.get(app[0]) === null) h += `<p><b>This wedgie signs with one key.</b> Add the chip's own key and a Safe needs both: a copied post-quantum key then moves nothing without this wedgie.</p>
         <p><button class="btn btn-green" id="s-pq-curve"${dis()}>Add the chip key</button></p><p class="fine">The wedgie asks first. Safes made before keep working with one key until you move them.</p>`;
-    else if (PQ && pqBoth() && safeAddr && info && info.real && deployed[chain] !== false && !info.owners.some((o) => eqA(o, pqBoth())) && info.owners.some((o) => eqA(o, signers[1]) || eqA(o, pqOld))) h += `<p><b>This Safe needs only the post-quantum key.</b> Make it need both of this wedgie's keys. Its address stays.</p>
-        <p><button class="btn btn-green" id="s-pq-move"${dis()}>Make it need both keys</button></p><p class="fine">One wallet transaction puts the new owner contract on ${esc(CHAINS[chain].name)} (if it isn't there), then the wedgie signs the swap.</p>`;
+    else if (PQ && pqBoth() && safeAddr && info && info.real && deployed[chain] !== false && info.owners.some((o) => eqA(o, signers[1]) || eqA(o, pqOld))) h += info.owners.some((o) => eqA(o, pqBoth()))
+      ? `<p><b>Step 2 of 2: take the one-key owner off.</b> Until then the post-quantum key alone can still sign. The wedgie signs this with both keys: that proves the new owner works.</p>
+        <p><button class="btn btn-green" id="s-pq-move"${dis()}>Take the one-key owner off</button></p>`
+      : `<p><b>This Safe needs only the post-quantum key.</b> Make it need both of this wedgie's keys. Its address stays.</p>
+        <p><button class="btn btn-green" id="s-pq-move"${dis()}>Make it need both keys</button></p><p class="fine">Two steps. First the owner that needs both keys is added (one wallet transaction puts it on ${esc(CHAINS[chain].name)} if it isn't there). Then it signs the old owner off.</p>`;
     else if (PQ && safeAddr && info && wedgieOwns() && deployed[chain] === false) h += `<p><b>This key's owner contract isn't on ${esc(CHAINS[chain].name)}.</b> Make a Safe there first.</p>`;
     else if (!app.length) h += `<p>It isn't running Safe Signer. <a class="btn btn-sm btn-green" href="/connect/${esc(ws[0].short)}">Install it</a></p>`;
     else if (!key) h += noKey === "swap" ? `<p><b>This wedgie's chip is locked with a key that isn't Safe Signer's.</b> It never signs with it. Swap the chip.</p>`
@@ -1677,19 +1680,27 @@ export function safe(main: HTMLElement) {
     await propose(safeTx(safeAddr, "0", E.addOwnerData(signer, th)), "wallet", `add owner ${short(signer)} (this wedgie)`);
   }
 
-  /** /pqsafe: a Safe whose owner is the post-quantum key alone swaps it for the owner that needs both keys. */
+  /** /pqsafe: a Safe whose owner is the post-quantum key alone moves to the owner that needs both keys. Two
+   *  transactions, never swapOwner: the new owner is added, then IT signs the old one off. A new owner that
+   *  can't sign (a wrong key in its contract) then can't lock the Safe: the old owner is still there (a review,
+   *  12-10). */
   async function pqMove() {
     const i = info!, c = chain, both = pqBoth(), cv = pqCurve!;
     const old = i.owners.find((o) => eqA(o, signers[1]) || eqA(o, pqOld));
     if (!both || !old) throw new Error("This Safe has no one-key owner of this wedgie's.");
+    // Safe 1.3.0 hands an owner a signed message's own bytes, not tied to the Safe: two such Safes with this
+    // owner would take each other's signed messages (a review, 12-10). 1.4.1 and later only.
+    const ver = str(await view(c, safeAddr, E.selector("VERSION()")));
+    if (!/^(1\.[4-9]|[2-9])/.test(ver)) throw new Error(`This Safe is version ${ver || "?"}. The owner that needs both keys is for Safe 1.4.1 and later.`);
     if (!(await hasCode(c, both))) {
       if (!(await hasCode(c, Pq.BOTH_FACTORY))) throw new Error(`Safes that need both keys can't be made on ${CHAINS[c].name} yet.`);
       account = await wallet(c);
       await send(c, Pq.BOTH_FACTORY, Pq.ensureData(pqPk, cv), say);
       if (!(await hasCode(c, both)) && (await sleep(4000), !(await hasCode(c, both)))) throw new Error("The new owner contract didn't show up. Try again.");
     }
-    const at = i.owners.findIndex((o) => eqA(o, old));
-    await propose(safeTx(safeAddr, "0", E.call("swapOwner(address,address,address)", [E.aword(at ? i.owners[at - 1] : E.SENTINEL), E.aword(old), E.aword(both)])), "wedgie", `swap owner ${short(old)} for ${short(both)}: both keys must sign after`);
+    if (!i.owners.some((o) => eqA(o, both))) { await propose(safeTx(safeAddr, "0", E.addOwnerData(both, 1)), "wedgie", `add owner ${short(both)} (both keys)`); return; }
+    const at = i.owners.findIndex((o) => eqA(o, old));      // the wedgie signs with the both-keys owner when it is one (sign order, below)
+    await propose(safeTx(safeAddr, "0", E.removeOwnerData(at ? i.owners[at - 1] : E.SENTINEL, old, 1)), "wedgie", `remove owner ${short(old)}: both keys must sign after`);
   }
 
   // ---- owners and threshold: proposed by the wedgie if it's an owner, else the wallet ----

@@ -30,7 +30,7 @@ const KEYS = { A: 15, B: 17, X: 19, Y: 21, up: 2, down: 18, left: 16, right: 20,
 const BAD = /MemoryError|memory allocation failed|wedgie broke/;
 let all = "", failed = 0, id = 100;
 if (args.includes("--log")) process.on("exit", () => writeFileSync(args[args.indexOf("--log") + 1], all.replace(/@sig "[0-9a-f]+"\r?\n/g, "")));
-const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
+const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; if (args.includes("--log")) writeFileSync(args[args.indexOf("--log") + 1], all.replace(/@sig "[0-9a-f]+"\r?\n/g, "")); };    // the log so far at every check: a run that is stopped still leaves one
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
 if (shots) mkdirSync(shots, { recursive: true });
 // the screen, read off the LCD's wire (as tools/pqchip.mjs does)
@@ -117,9 +117,9 @@ h.chip.run(1500);
 let hi = h.req({ type: "hello", id: ++id }, 8000);
 check(hi?.running === "pqsafe" && !hi?.pq, `a new wedgie runs ${hi?.app}, no key yet (${hi?.ram} B free)`);
 
-let r = ask({ type: "pq_make" }, 1200000);     // 7 minutes of the wedgie's time: every one-time key of the tree
+let r = ask({ type: "pq_make" }, 1200000);     // 2 minutes of the wedgie's time: 1,024 one-time keys
 const pk = r.got?.pk || "", cv = r.got?.curve;
-check(r.got?.type === "pq_key" && /^[0-9a-f]{64}$/.test(pk) && !!cv?.x && !mem(r), `"Make the key": both keys made, green at each question (${said(r)})`);
+check(r.got?.type === "pq_key" && /^[0-9a-f]{72}$/.test(pk) && !!cv?.x && !mem(r), `"Make the key": both keys made, green at each question (${said(r)})`);
 h.chip.run(8000);                              // home: it works its owner address out
 hi = h.req({ type: "hello", id: ++id }, 20000);
 const both = pk && cv ? A.bothAt(pk, cv) : "";
@@ -159,7 +159,7 @@ const TXS = [
   ["add an owner, again", { to: SAFE, value: "0", data: E.addOwnerData("0x34aA3F359A9D614239015126635CE7732c18fDF3", 2) }, "black"],
   ["a USDC send, again", { to: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", value: "0", data: E.call("transfer(address,uint256)", [E.aword("0x1111111111111111111111111111111111111111"), E.word(1_000000n)]) }, "black"],
 ];
-const lsf = await import("../src/pq/lsf.ts");
+const lsp = await import("../src/pq/lsp.ts");
 let n = 0;
 for (const [what, part, look] of args.includes("--one") ? TXS.slice(0, 1) : args.includes("--three") ? TXS.slice(0, 3) : TXS) {
   const t = { chainId: 1, safe: SAFE, operation: 0, safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: Z, refundReceiver: Z, nonce: n++, ...part, both: true };
@@ -178,13 +178,13 @@ for (const [what, part, look] of args.includes("--one") ? TXS.slice(0, 1) : args
   check(r.first === look, `${what}: its first page is ${look === "black" ? "read in words (black)" : "the red one"} (${r.first})`);
   const sig = E.bytes("0x" + [...r.out.matchAll(/@sig "([0-9a-f]+)"/g)].map((x) => x[1]).join(""));
   const hash = E.safeTxHash(1, SAFE, t), want = both ? A.slhHash(1, both, hash) : "0x";
-  const good = r.got?.type === "pq_sig" && sig.length === lsf.SIG && lsf.verify(E.bytes("0x" + pk), E.bytes(want), sig);
+  const good = r.got?.type === "pq_sig" && sig.length === lsp.SIG && lsp.verify(E.bytes("0x" + pk), E.cat(E.bytes(want), new Uint8Array(4)), sig);
   check(good && !!r.got?.curve?.r && !mem(r), `${what}, both keys${cb ? `, a ${cb.length / 2} B bundle` : ""}: signed, and the post-quantum half checks (${said(r)})`);
   if (!good) console.log("     it said:", JSON.stringify(r.out.replace(/@sig "[0-9a-f]+"\r?\n/g, "").slice(-1200)));
   h.chip.run(3000);
   const e = h.req({ type: "hello", id: ++id }, 20000);
   console.log(`     ${e?.ram} B free after`);
-  check(e?.pq_count === n, `it counted that signature: ${e?.pq_count} of 20,000`);
+  check(e?.pq_count === n, `it counted that signature: ${e?.pq_count} of 340,000`);
 }
 check(!BAD.test(all), "no memory error anywhere in what the wedgie said");
 console.log(failed ? `${failed} FAILED` : "all checks passed");

@@ -29,9 +29,9 @@ fe650ebf283f78aab917848e5a383a3ef0f7ed168fbe7e0511816a83170789b0  jiro_app.mpy
 df608681fbe81de3d918c0d12f11455031ba08658865a5765369764d5d93847e  jiro_levels.bin
 @app  {"mod":"keypad","name":"Keypad","entry":"run","files":["keypad.py"]}
 0cf9561df639b610056d896dbf503f37d4df3c1ef59eab58dfd3118913be23aa  keypad.py
-@app  {"mod":"pqsafe","name":"PQ Safe Signer","entry":"run","usb":true,"chipuse":true,"files":["pqsafe.mpy","pqsafe_addr.mpy","pqsafe_read.mpy","pqsafe_7730.mpy","pqsafe_8362.mpy","pqsafe_book.mpy","pqsafe_wire.mpy","pqsafe_roots.py","pqsafe_icons.py","pqsafe_icons.bin","pqsafe_blockie.py","pqsafe_keccak.py","pqsafe_key.mpy","pqsafe_lsf.mpy"]}
-e35cb3f1bba16fda811edcc77d268402ca3013918d6aaf8cbfb28abbe8fa59a4  pqsafe.mpy
-bdd230a42bef76c0aa2fccaa7ef8a81e3df204b4a55e20407100aaddfc33f83a  pqsafe_addr.mpy
+@app  {"mod":"pqsafe","name":"PQ Safe Signer","entry":"run","usb":true,"chipuse":true,"files":["pqsafe.mpy","pqsafe_addr.mpy","pqsafe_read.mpy","pqsafe_7730.mpy","pqsafe_8362.mpy","pqsafe_book.mpy","pqsafe_wire.mpy","pqsafe_roots.py","pqsafe_icons.py","pqsafe_icons.bin","pqsafe_blockie.py","pqsafe_keccak.py","pqsafe_key.mpy","pqsafe_lsp.mpy"]}
+a09db809809bdbea8fb46166c27713420e51ff1f309a4a8651ce6734d2413391  pqsafe.mpy
+80021c450f29e3a220780b9690131f81490e5a0436162a7c38463369edae8ac0  pqsafe_addr.mpy
 121c5182a0515bcbfcba4505a00dd6a62b34b8b5394d71712787f60b5104856c  pqsafe_read.mpy
 135bd6907688c9ad780beefb88ce34341313afab28243494bcc0c44831c02e27  pqsafe_7730.mpy
 61c56ab7f4ec85d98c3fb636b97d0d9b641bfdfb04cf49399f119e1fdcf7b759  pqsafe_8362.mpy
@@ -43,7 +43,7 @@ bdd230a42bef76c0aa2fccaa7ef8a81e3df204b4a55e20407100aaddfc33f83a  pqsafe_addr.mp
 8e1199f9070b4076e87ec5b0e7cb465453c5d5379e811752e01f2accab62a55d  pqsafe_blockie.py
 f5465cbfa72b6ea201d7993d09d0c4c163cf40fa1313f7938204bc32c12c94f5  pqsafe_keccak.py
 7981e1b4b7405f64471efb7f86d2b857ea6a4331233afb780414acb033be4d9c  pqsafe_key.mpy
-454ae2a9ef61403fde1aa8bd600cd106c72d2b9ceeca3f22d893576eaf6395ef  pqsafe_lsf.mpy
+bfd57fe32247827ffc43f09a6e22bdd0b6d3a8f00290d0087d2402f5e00defda  pqsafe_lsp.mpy
 @app  {"mod":"safe","name":"Safe Signer","entry":"run","usb":true,"chipuse":true,"files":["safe.mpy","safe_read.mpy","safe_7730.mpy","safe_8362.mpy","safe_book.mpy","safe_wire.mpy","safe_roots.py","safe_keccak.py","safe_addr.py","safe_blockie.py","safe_key.py","safe_msg.mpy","safe_sim.mpy","safe_icons.py","safe_icons.bin"]}
 2a69ae621a9cab04ce78c258d3a1aaafa6c08031e8b8c909d43388a4e8d8f533  safe.mpy
 56d88613054a0a644bb5b5f865b5a73c0b877f05165dd89d121408106233fd41  safe_read.mpy
