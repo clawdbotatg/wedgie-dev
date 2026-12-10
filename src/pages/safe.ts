@@ -746,7 +746,7 @@ export function safe(main: HTMLElement) {
     if (safeAddr) go(BASE); else paintAll();
   }
   function show() {
-    const m = location.pathname.match(/^\/(?:pq)?safe\/(\w+):(0x[0-9a-fA-F]{40})(\/settings)?\/?$/);
+    const m = location.pathname.match(/^\/(?:pq)?safe(?:13)?\/(\w+):(0x[0-9a-fA-F]{40})(\/settings)?\/?$/);
     say("");
     closeSheet();
     if (m && KEYS[m[1]]) {
