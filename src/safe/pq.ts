@@ -11,28 +11,37 @@ import * as W from "../serial/wedgies";
 import * as E from "./eth";
 import { firmwareManifest, installCore, takeOver, useApp } from "../serial/install";
 import * as Clear from "./clear";
-import { keyArgs, bothAt, bothArgs, slhHash, type Curve } from "./pqaddr";
+import * as A14 from "./pqaddr";
+import * as A13 from "./pqaddr13";
+import type { Curve } from "./pqaddr";
 
-/** This page is /pqsafe (set once: /safe and /pqsafe are separate page loads). */
-export const PQ = typeof location !== "undefined" && /^\/pqsafe(\/|$)/.test(location.pathname);
-export { FACTORY, ownerAt, safeAt, BOTH_FACTORY, bothAt, bothSafeAt } from "./pqaddr";
+/** This page is /pqsafe or /pqsafe13 (set once: /safe and /pqsafe are separate page loads). */
+export const PQ = typeof location !== "undefined" && /^\/pqsafe(13)?(\/|$)/.test(location.pathname);
+/** wedgie.dev/pqsafe13: the page for version 13's keys and Safes (leanSphincs-f, nconsigny/SPHINCS-, LeanSafeFactory),
+ *  kept so their money can be moved out (Austin, 12-10). It installs nothing and makes no new key or Safe. The
+ *  wedgie must still run version 13 of the app. */
+export const OLD = typeof location !== "undefined" && /^\/pqsafe13(\/|$)/.test(location.pathname);
+const A = OLD ? A13 : A14;
+export const { FACTORY, ownerAt, safeAt, BOTH_FACTORY, bothAt, bothSafeAt } = A;
+const { keyArgs, bothArgs, slhHash } = A;
 export type { Curve } from "./pqaddr";
 export const PQ_IDS = [1, 8453];
 export const APP = "pqsafe";
-const SIG = 5646;           // leanSPHINCS
+const SIG = OLD ? 4660 : 5646;           // leanSPHINCS (version 13: leanSphincs-f)
 /** The app version that signs with it. An older one has another kind of key: update it. */
 export const MIN_APP = 14;
 /** The most call data PQ Safe Signer takes (bytes), and the most a pq_sign line carries itself: more goes ahead in pieces. */
-const MAX_DATA = 8000, LINE_DATA = 200;     // 200 (was 1400): a long line needs one piece of the wedgie's heap that size, and after a signing it had none (tools/pqreal.mjs, 12-09). More than this goes in pieces
+const MAX_DATA = 8000, LINE_DATA = OLD ? 1400 : 200;     // 200 (was 1400): a long line needs one piece of the wedgie's heap that size, and after a signing it had none (tools/pqreal.mjs, 12-09). More than this goes in pieces
 
+const B = OLD ? "bytes16" : "bytes18", SCHEME = OLD ? "leansphincs-f" : "leansphincs", PK = OLD ? /^[0-9a-f]{64}$/ : /^[0-9a-f]{72}$/;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** make(): the owner contract (if it isn't there yet) and a Safe it alone owns, in one transaction. */
-export const makeData = (pk: string, n: bigint) => E.call("makePlain(bytes18,bytes18,uint256)", [...keyArgs(pk), E.word(n)]);
+export const makeData = (pk: string, n: bigint) => E.call(`makePlain(${B},${B},uint256)`, [...keyArgs(pk), E.word(n)]);
 
 /** make(): the three signer contracts (those not there yet) and a Safe that needs both keys. */
-export const makeBothData = (pk: string, c: Curve, n: bigint) => E.call("make(uint256,uint256,bytes18,bytes18,uint256)", [...bothArgs(pk, c), E.word(n)]);
+export const makeBothData = (pk: string, c: Curve, n: bigint) => E.call(`make(uint256,uint256,${B},${B},uint256)`, [...bothArgs(pk, c), E.word(n)]);
 /** ensure(): the three signer contracts alone, for a Safe that is about to swap its owner for the one that needs both. */
-export const ensureData = (pk: string, c: Curve) => E.call("ensure(uint256,uint256,bytes18,bytes18)", bothArgs(pk, c));
+export const ensureData = (pk: string, c: Curve) => E.call(`ensure(uint256,uint256,${B},${B})`, bothArgs(pk, c));
 
 /** Each wedgie's second key, the chip's own P-256 key (PQ Safe Signer 8): with it a Safe's owner needs both.
  *  null: the wedgie has none yet. undefined: an app from before version 8, which signs with one key. */
@@ -58,17 +67,17 @@ export const locked = new WeakMap<W.Wedgie, boolean | undefined>();
 const sawLock = (w: W.Wedgie, m: any) => locked.set(w, typeof m?.locked === "boolean" ? m.locked : undefined);
 /** How many times each wedgie's key has signed (it is good for 340,000). */
 export const counts = new WeakMap<W.Wedgie, number>();
-export const GOOD = 340000;
+export const GOOD = OLD ? 20000 : 340000;
 /** Its app is from before version 14: its key is another kind, which this page no longer signs with. */
 export const old = new WeakMap<W.Wedgie, boolean>();
 /** Its public key (72 hex: P, the root), or "" when it has made none yet. */
 export async function readKey(w: W.Wedgie): Promise<string> {
   const m = await W.withRepl(w, (r) => r.request({ type: "pq_key" }, 6000));
-  old.set(w, m?.scheme !== "leansphincs");
+  old.set(w, m?.scheme !== SCHEME);
   if (old.get(w)) return "";
   if (typeof m?.count === "number") counts.set(w, m.count);
   sawLock(w, m); sawCurve(w, m);
-  return /^[0-9a-f]{72}$/.test(m?.pk || "") ? m.pk : "";
+  return PK.test(m?.pk || "") ? m.pk : "";
 }
 /** A key from before version 6: the wedgie asks "Lock the key?" (hold green 3 seconds) and locks its secret in
  *  the chip for good. Nothing can change or erase it after. */
@@ -80,12 +89,13 @@ export async function lockKey(w: W.Wedgie) {
 }
 /** The wedgie asks "Make a new key?" and makes it on green: 3 minutes (1,024 one-time keys are worked out). */
 export async function makeKey(w: W.Wedgie, say: (s: string, pct?: number) => void = () => {}): Promise<string> {
+  if (OLD) throw new Error("This page is for old Safes. Make a new key at wedgie.dev/pqsafe.");
   const m = await W.withRepl(w, async (r) => {
     r.onLine = (tag, v) => { if (tag === "making") say("Making the key. About 3 minutes. Keep the wedgie plugged in.", Math.min(99, (+v / 1024) * 100)); };
     try { return await r.request({ type: "pq_make" }, 1500000); } finally { r.onLine = null; }
   });
   if (m.type === "refused") throw new Error("The wedgie said no.");
-  if (m.type !== "pq_key" || !/^[0-9a-f]{72}$/.test(m.pk || "")) throw new Error(m.error || "The wedgie gave no key.");
+  if (m.type !== "pq_key" || !PK.test(m.pk || "")) throw new Error(m.error || "The wedgie gave no key.");
   sawLock(w, m); sawCurve(w, m); counts.set(w, 0); old.set(w, false);
   return m.pk;
 }
@@ -95,6 +105,7 @@ const live = (w: W.Wedgie) => W.wedgies().find((x) => !!x.uid && x.uid === w.uid
 
 /** PQ Safe Signer onto this wedgie: old firmware first (its own green press), then the app. A checked install. */
 export async function install(w: W.Wedgie, say: (s: string, pct?: number) => void, rig = false) {
+  if (OLD) throw new Error("This page installs nothing: it is for a wedgie that still has version 13.");
   say("Getting PQ Safe Signer.", 2);
   const m = await firmwareManifest(), cart = m.carts.find((c) => c.mod === APP);
   if (!cart) throw new Error("PQ Safe Signer isn't on wedgie.dev's shelf.");
@@ -171,10 +182,12 @@ export async function sign(w: W.Wedgie, chain: number, safe: string, t: E.SafeTx
   if (m.type !== "pq_sig") throw new Error(m.error || "The wedgie didn't sign.");
   if (String(m.safeTxHash).toLowerCase() !== hash.toLowerCase()) throw new Error("The wedgie signed a different hash: not sent.");
   if (typeof m.count === "number") counts.set(w, m.count);
-  const sig = E.bytes("0x" + sigHex), lsp = await import("../pq/lsp");
+  const sig = E.bytes("0x" + sigHex);
   const signed = two ? slhHash(chain, owner, hash) : hash;
   if (two && String(m.slhHash).toLowerCase() !== signed) throw new Error("The wedgie's second signature is for something else: not sent. Update PQ Safe Signer.");
-  if (sig.length !== SIG || !lsp.verify(E.bytes("0x" + pk), E.cat(E.bytes(signed), new Uint8Array(4)), sig)) throw new Error("The signature didn't check in this browser: not sent.");
+  const good1 = OLD ? (await import("../pq/lsf")).verify(E.bytes("0x" + pk), E.bytes(signed), sig)
+    : (await import("../pq/lsp")).verify(E.bytes("0x" + pk), E.cat(E.bytes(signed), new Uint8Array(4)), sig);
+  if (sig.length !== SIG || !good1) throw new Error("The signature didn't check in this browser: not sent.");
   if (!two) return E.hex(E.cat(E.aword(owner), E.word(65), new Uint8Array([0]), E.word(sig.length), sig));
   // the chip key's half: the WebAuthn message of the Safe tx hash, as Safe's signer contract rebuilds it
   const cv = m.curve as E.WedgieSig, utf = (x: string) => new TextEncoder().encode(x);

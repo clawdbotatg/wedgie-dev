@@ -280,7 +280,15 @@
       "destination": "/pqsafe.html"
     },
     {
+      "source": "/pqsafe13/:id",
+      "destination": "/pqsafe.html"
+    },
+    {
       "source": "/pqsafe/:id/:sub",
+      "destination": "/pqsafe.html"
+    },
+    {
+      "source": "/pqsafe13/:id/:sub",
       "destination": "/pqsafe.html"
     },
     {
@@ -325,6 +333,10 @@
     },
     {
       "source": "/pqsafe",
+      "destination": "/pqsafe.html"
+    },
+    {
+      "source": "/pqsafe13",
       "destination": "/pqsafe.html"
     },
     {

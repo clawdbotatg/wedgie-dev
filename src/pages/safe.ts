@@ -42,7 +42,7 @@ import * as Pq from "../safe/pq";
 
 // wedgie.dev/pqsafe: this same page, post-quantum (safe/pq.ts). The wedgie runs PQ Safe Signer; its key is a
 // hash-signature key (leanSPHINCS, the Ethereum Foundation's) that owns a Safe through an owner contract. Its own routes and its own saved lists.
-const PQ = Pq.PQ, BASE = PQ ? "/pqsafe" : "/safe", NS = PQ ? "wedgie.pqsafe" : "wedgie.safe", APP = PQ ? Pq.APP : "safe";
+const PQ = Pq.PQ, OLD = Pq.OLD, BASE = OLD ? "/pqsafe13" : PQ ? "/pqsafe" : "/safe", NS = OLD ? "wedgie.pqsafe13" : PQ ? "wedgie.pqsafe" : "wedgie.safe", APP = PQ ? Pq.APP : "safe";
 
 // a token logo that doesn't load: its letter instead. A listener, not an inline onerror: the page's script policy
 // (vite.config.ts csp) runs no inline handlers. Capture: error events don't bubble.
@@ -466,7 +466,8 @@ export function safe(main: HTMLElement) {
     </div></div>
   </section>`;
   const $ = (id: string) => document.getElementById(id)!;
-  if (PQ) main.querySelector(".safe-page")!.insertAdjacentHTML("afterbegin", `<p class="fine"><b>Post-quantum Safe.</b> A test: not audited, small money only. Its signatures are checked by the Ethereum Foundation's <a href="https://github.com/ethereum/lean-sphincs" target="_blank" rel="noopener">leanSPHINCS</a> verifier. <a href="/pq">The plan</a></p>`);
+  if (OLD) main.querySelector(".safe-page")!.insertAdjacentHTML("afterbegin", `<p class="fine"><b>Old post-quantum Safes (PQ Safe Signer 13).</b> Only to move money out. Your wedgie must still have version 13: don't update it first. New Safes: <a href="/pqsafe">/pqsafe</a></p>`);
+  else if (PQ) main.querySelector(".safe-page")!.insertAdjacentHTML("afterbegin", `<p class="fine"><b>Post-quantum Safe.</b> A test: not audited, small money only. Its signatures are checked by the Ethereum Foundation's <a href="https://github.com/ethereum/lean-sphincs" target="_blank" rel="noopener">leanSPHINCS</a> verifier. <a href="/pq">The plan</a></p>`);
   document.getElementById("connect-btn")?.before($("s-me"));   // the wedgie's address sits beside its Connected button
   let key: { x: string; y: string } | null = null, signer = "", signers: string[] = [], wedgie: W.Wedgie | null = null, asking = false, noKey: boolean | string = false;
   // In the iPhone app there's no serial port: the wedgie is reached through its WEDGIE drive (serial/drive.ts).
@@ -646,7 +647,7 @@ export function safe(main: HTMLElement) {
       <span class="sx-asset-amt">${a.usd !== null ? `<b>${esc(usd(a.usd))}</b><span class="fine">${esc(E.fmt(a.balance, a.decimals, 4))} ${esc(a.symbol)}</span>` : `<b>${esc(E.fmt(a.balance, a.decimals, 4))}</b>`}</span>`;
 
   // Safes made or opened in this browser, per wedgie: Safe's API lists a new one only seconds later
-  const memKey = () => `${PQ ? "wedgie.pqsafes" : "wedgie.safes"}.${signer.toLowerCase()}`;
+  const memKey = () => `${OLD ? "wedgie.pqsafes13" : PQ ? "wedgie.pqsafes" : "wedgie.safes"}.${signer.toLowerCase()}`;
   const remembered = (): string[] => { try { return JSON.parse(localStorage.getItem(memKey()) || "[]"); } catch { return []; } };
   const remember = (c: number, a: string) => {
     const k = `${CHAINS[c].key}:${E.checksum(a)}`, m = remembered();
@@ -826,6 +827,8 @@ export function safe(main: HTMLElement) {
     else if (!Drive.inApp() && !W.supported()) h += `<p>This browser can't talk to a wedgie. Use Chrome, Edge or Brave on a computer.</p>${HOME}`;
     else if (!Drive.inApp() && !W.armed()) h += known || safeAddr ? "" : gone;
     else if (!ws.length) h += bad ? `<p><b>${esc(bad.error || "The wedgie didn't answer.")}</b></p>` : all.length || known || safeAddr || !waited ? "" : gone;
+    else if (!app.length && OLD) h += `<p><b>PQ Safe Signer isn't running on this wedgie.</b> This page needs version 13 of it and can't install it.</p>`;
+    else if (OLD && !key) h += Pq.old.get(app[0]) ? `<p><b>This wedgie's PQ Safe Signer isn't version 13.</b> Its Safes are at <a href="/pqsafe">/pqsafe</a>.</p>` : noKey ? `<p><b>This wedgie has no version 13 key.</b></p>` : "";
     else if (!app.length && PQ) h += `<p><b>Post-quantum Safe.</b> A test: not audited, small money only. <a href="/pq">The plan</a></p>
         <p><button class="btn btn-green" id="s-pq-install"${dis()}>Install PQ Safe Signer</button></p>
         <p class="fine">It replaces the app on your wedgie. Put Safe Signer back any time at <a href="/connect">/connect</a>: its key stays in the chip.</p>`;
@@ -1249,6 +1252,7 @@ export function safe(main: HTMLElement) {
     account = await wallet(c);
     // post-quantum: the factory makes the owner contract and a Safe it alone owns (number 0 first)
     // with the chip's second key: the factory whose Safes need both
+    if (OLD) throw new Error("This page is for old Safes. Make a new one at wedgie.dev/pqsafe.");
     const two = PQ && !!pqCurve;
     if (two && !(await hasCode(c, Pq.BOTH_FACTORY))) throw new Error(`Safes that need both keys can't be made on ${CHAINS[c].name} yet.`);
     const first = PQ && !(await hasCode(c, two ? Pq.bothSafeAt(pqPk, pqCurve!, 0n) : Pq.safeAt(pqPk, 0n)));
