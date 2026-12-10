@@ -52,7 +52,7 @@ const onSafe = path === "/safe" || path.startsWith("/safe/");   // the list, or 
 const onSecret = path === "/secret";
 const onOrder = path === "/order" || path.startsWith("/order/") || path === "/orders" || path === "/signin" || path === "/claim";   // buy, one order (/order/<id>), yours, sign in
 const onLegal = path === "/terms" || path === "/privacy";
-const onPqSafe = /^\/pqsafe(13)?(\/|$)/.test(path);   // /safe's page, post-quantum (safe/pq.ts): a test
+const onPqSafe = /^\/(pqsafe(13)?|slhdsasafe)(\/|$)/.test(path);   // /safe's page, post-quantum (safe/pq.ts): a test
 const onPq = path === "/pq";                 // the post-quantum plan
 const onTelegram = path === "/telegram";
 const onSandbox = path === "/sandbox";       // paste a transaction, see a wedgie's pages

@@ -119,6 +119,8 @@ const PAGES: Record<string, Page> = {
       "Today a wedgie's Safe can need two keys: SLH-DSA, the NIST standard, and the secure chip's P-256. Next is SPHINCS-: a 4,660-byte signature and about a tenth of the gas, checked on chain by SPHINCS-'s own verifier. Plug in a wedgie and try SLH-DSA on the page. A test, not audited."] },
   pqsafe: { desc: "A test: a Safe whose only owner is an SLH-DSA hash-signature key made on a wedgie. Make it, fund it and send from it.",
     text: ["A Safe whose only owner is a post-quantum key (SLH-DSA, NIST FIPS 205) made on a wedgie hardware signer. Make the key, make the Safe on Ethereum or Base, put ETH in and send it. A test, not audited: small money only."] },
+  slhdsasafe: { desc: "A test: a Safe that needs two keys from a wedgie, the secure chip's and an SLH-DSA key (the NIST post-quantum standard).",
+    text: ["A Safe that needs two keys from a wedgie hardware signer: the secure chip's P-256 key and an SLH-DSA key (the NIST standard, FIPS 205). Make the key, make the Safe on Ethereum or Base, put ETH in and send it. A test, not audited: small money only."] },
   claim: { desc: "Staked CLAWD on larv.ai? Burn CV for a free wedgie, shipped. One per wallet.", text: ["Staked CLAWD on larv.ai? Burn CV for a free wedgie, shipped. One per wallet."],
     card: { title: "Free wedgie for CLAWD stakers.", desc: "Staked CLAWD on larv.ai? Burn CV for a free wedgie, shipped. One per wallet.",
       img: "https://wedgie.dev/img/og-claim.png?v=1", alt: "Clawd, the red diamond in a tuxedo, holding up a wedgie with a pixel heart on its screen, next to the words Free wedgie." } },

@@ -4,8 +4,9 @@
 // chain its signatures are checked by their own verifier, byte for byte; the key's contract is our LeanKey
 // (clawdbotatg/wedgie-pq). The chip's P-256 key signs too and the Safe's owner is BothSigner.sol: it needs both,
 // so a copied post-quantum key or a fault in its check moves nothing without the chip.
-// From app version 14 (12-09). Version 13's key was leanSphincs-f (nconsigny/SPHINCS-), version 12's SLH-DSA:
-// those Safes need that version of the app and are not found here.
+// From app version 14 (12-09). Version 13's key was leanSphincs-f (nconsigny/SPHINCS-): its Safes are at /pqsafe13.
+// wedgie.dev/slhdsasafe is the same page for SLH-DSA, the NIST standard (SLH-DSA Safe Signer; version 12's key).
+// What differs between the three routes is one Variant object each, below.
 // A test: the contracts are not audited. The plan: /pq.
 import * as W from "../serial/wedgies";
 import * as E from "./eth";
@@ -13,35 +14,102 @@ import { firmwareManifest, installCore, takeOver, useApp } from "../serial/insta
 import * as Clear from "./clear";
 import * as A14 from "./pqaddr";
 import * as A13 from "./pqaddr13";
+import * as ASLH from "./pqaddrslh";
 import type { Curve } from "./pqaddr";
 
-/** This page is /pqsafe or /pqsafe13 (set once: /safe and /pqsafe are separate page loads). */
-export const PQ = typeof location !== "undefined" && /^\/pqsafe(13)?(\/|$)/.test(location.pathname);
-/** wedgie.dev/pqsafe13: the page for version 13's keys and Safes (leanSphincs-f, nconsigny/SPHINCS-, LeanSafeFactory),
- *  kept so their money can be moved out (Austin, 12-10). It installs nothing and makes no new key or Safe. The
- *  wedgie must still run version 13 of the app. */
-export const OLD = typeof location !== "undefined" && /^\/pqsafe13(\/|$)/.test(location.pathname);
-const A = OLD ? A13 : A14;
+/** One post-quantum Safe page. Three routes share this file and pages/safe.ts; everything that differs between
+ *  them is here, in one object per route, and nowhere else. */
+type Variant = {
+  /** The route, the saved lists' names (each route has its own: another key, other Safes). */
+  base: string; ns: string; mem: string;
+  /** The app on the wedgie: its module, its name, the first version that signs with this key. */
+  app: string; name: string; minApp: number;
+  /** The key: what the app calls its scheme, the public key's hex, the signature's bytes. */
+  scheme: string; pk: RegExp; sig: number;
+  /** Where the key's contracts and Safes are. */
+  addr: { FACTORY: string; BOTH_FACTORY: string; ownerAt(pk: string): string; safeAt(pk: string, n: bigint): string;
+    bothAt(pk: string, c: Curve): string; bothSafeAt(pk: string, c: Curve, n: bigint): string;
+    keyArgs(pk: string): Uint8Array[]; bothArgs(pk: string, c: Curve): Uint8Array[]; slhHash(chain: number, both: string, hash: string): string };
+  /** The factory's calls: a Safe that needs both keys, the signer contracts alone, a one-key Safe ("" : never made). */
+  makeBoth: string; ensure: string; makePlain: string;
+  /** Other one-key owner contracts of the same key (an older factory's), and their first Safe. */
+  olderOwner?: (pk: string) => string; olderSafe?: (pk: string) => string;
+  /** The most call data a pq_sign line carries itself (bytes): more goes ahead in pieces. */
+  lineData: number;
+  /** Signatures the key is good for. 0: no limit, and the app counts nothing. */
+  good: number;
+  /** This page makes keys and Safes and installs the app. false: only to move money out of old Safes. */
+  makes: boolean;
+  /** Every Safe needs both keys: no one-key Safe is made, and a one-key Safe signs only its move to both. */
+  bothOnly: boolean;
+  /** The key can be made from the wedgie's own screen: the page looks again while there is none. */
+  onWedgie: boolean;
+  /** How long making a key takes, for the page's words. */
+  takes: string;
+  /** The browser's own check of the post-quantum signature over `signed` (a 32-byte hash, hex). */
+  verify(pk: string, signed: string, sig: Uint8Array): Promise<boolean>;
+};
+const V14: Variant = {     // wedgie.dev/pqsafe: leanSPHINCS, the Ethereum Foundation's. The default
+  base: "/pqsafe", ns: "wedgie.pqsafe", mem: "wedgie.pqsafes", app: "pqsafe", name: "PQ Safe Signer", minApp: 14,
+  scheme: "leansphincs", pk: /^[0-9a-f]{72}$/, sig: 5646, addr: A14,
+  makeBoth: "make(uint256,uint256,bytes18,bytes18,uint256)", ensure: "ensure(uint256,uint256,bytes18,bytes18)", makePlain: "makePlain(bytes18,bytes18,uint256)",
+  lineData: 200,     // 200 (was 1400): a long line needs one piece of the wedgie's heap that size, and after a signing it had none (tools/pqreal.mjs, 12-09)
+  good: 340000, makes: true, bothOnly: false, onWedgie: false, takes: "3 minutes",
+  // the key signs 36 bytes: the hash, then four zero bytes (LeanKey)
+  verify: async (pk, signed, sig) => (await import("../pq/lsp")).verify(E.bytes("0x" + pk), E.cat(E.bytes(signed), new Uint8Array(4)), sig),
+};
+const V13: Variant = {     // wedgie.dev/pqsafe13: version 13's keys and Safes (leanSphincs-f, nconsigny/SPHINCS-, LeanSafeFactory),
+  // kept so their money can be moved out (Austin, 12-10). It installs nothing and makes no new key or Safe. The
+  // wedgie must still run version 13 of the app.
+  base: "/pqsafe13", ns: "wedgie.pqsafe13", mem: "wedgie.pqsafes13", app: "pqsafe", name: "PQ Safe Signer", minApp: 14,
+  scheme: "leansphincs-f", pk: /^[0-9a-f]{64}$/, sig: 4660, addr: A13,
+  makeBoth: "make(uint256,uint256,bytes16,bytes16,uint256)", ensure: "ensure(uint256,uint256,bytes16,bytes16)", makePlain: "makePlain(bytes16,bytes16,uint256)",
+  lineData: 1400, good: 20000, makes: false, bothOnly: false, onWedgie: false, takes: "7 minutes",
+  verify: async (pk, signed, sig) => (await import("../pq/lsf")).verify(E.bytes("0x" + pk), E.bytes(signed), sig),
+};
+const VSLH: Variant = {    // wedgie.dev/slhdsasafe: SLH-DSA-SHA2-128f, the NIST standard (FIPS 205). SLH-DSA Safe Signer
+  // (clawdbotatg/wedgie-slhdsasafe). The key is PQ Safe Signer 12's (the same labels), so its Safes are found here.
+  // Every Safe needs both keys (Austin, 12-10).
+  base: "/slhdsasafe", ns: "wedgie.slhdsasafe", mem: "wedgie.slhdsasafes", app: "slhdsasafe", name: "SLH-DSA Safe Signer", minApp: 1,
+  scheme: "slh-dsa-sha2-128f", pk: /^[0-9a-f]{64}$/, sig: 17088, addr: ASLH,
+  makeBoth: "make(uint256,uint256,bytes16,bytes16,bool,uint256)", ensure: "ensure(uint256,uint256,bytes16,bytes16,bool)", makePlain: "",
+  olderOwner: (pk) => ASLH.ownerAt(pk, true), olderSafe: (pk) => ASLH.safeAt(pk, 0n, true),
+  lineData: 200, good: 0, makes: true, bothOnly: true, onWedgie: true, takes: "about a minute",
+  // the signer puts FIPS 205's two zero bytes (a plain message, no context) before the hash itself
+  verify: async (pk, signed, sig) => { const slh = await import("../pq/slh"); return slh.verify("128f", E.bytes("0x" + pk), slh.wrap(E.bytes(signed)), sig); },
+};
+const ROUTES = [V13, VSLH, V14];
+const here = typeof location !== "undefined" ? location.pathname : "";
+/** This page's route, or undefined on /safe (set once: each is its own page load). */
+const found = ROUTES.find((v) => here === v.base || here.startsWith(v.base + "/"));
+/** This page is one of the post-quantum routes. */
+export const PQ = !!found;
+/** Which one. On /safe (and in tools) the default's, so the names below always work. */
+export const V: Variant = found || V14;
+const A = V.addr;
 export const { FACTORY, ownerAt, safeAt, BOTH_FACTORY, bothAt, bothSafeAt } = A;
 const { keyArgs, bothArgs, slhHash } = A;
 export type { Curve } from "./pqaddr";
 export const PQ_IDS = [1, 8453];
-export const APP = "pqsafe";
-const SIG = OLD ? 4660 : 5646;           // leanSPHINCS (version 13: leanSphincs-f)
+export const APP = V.app;
+const SIG = V.sig;
 /** The app version that signs with it. An older one has another kind of key: update it. */
-export const MIN_APP = 14;
-/** The most call data PQ Safe Signer takes (bytes), and the most a pq_sign line carries itself: more goes ahead in pieces. */
-const MAX_DATA = 8000, LINE_DATA = OLD ? 1400 : 200;     // 200 (was 1400): a long line needs one piece of the wedgie's heap that size, and after a signing it had none (tools/pqreal.mjs, 12-09). More than this goes in pieces
+export const MIN_APP = V.minApp;
+/** The most call data the app takes (bytes), and the most a pq_sign line carries itself: more goes ahead in pieces. */
+const MAX_DATA = 8000, LINE_DATA = V.lineData;
 
-const B = OLD ? "bytes16" : "bytes18", SCHEME = OLD ? "leansphincs-f" : "leansphincs", PK = OLD ? /^[0-9a-f]{64}$/ : /^[0-9a-f]{72}$/;
+const SCHEME = V.scheme, PK = V.pk;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** make(): the owner contract (if it isn't there yet) and a Safe it alone owns, in one transaction. */
-export const makeData = (pk: string, n: bigint) => E.call(`makePlain(${B},${B},uint256)`, [...keyArgs(pk), E.word(n)]);
+export const makeData = (pk: string, n: bigint) => {
+  if (!V.makePlain) throw new Error("Every Safe here needs both keys. Add the chip key first.");
+  return E.call(V.makePlain, [...keyArgs(pk), E.word(n)]);
+};
 
 /** make(): the three signer contracts (those not there yet) and a Safe that needs both keys. */
-export const makeBothData = (pk: string, c: Curve, n: bigint) => E.call(`make(uint256,uint256,${B},${B},uint256)`, [...bothArgs(pk, c), E.word(n)]);
+export const makeBothData = (pk: string, c: Curve, n: bigint) => E.call(V.makeBoth, [...bothArgs(pk, c), E.word(n)]);
 /** ensure(): the three signer contracts alone, for a Safe that is about to swap its owner for the one that needs both. */
-export const ensureData = (pk: string, c: Curve) => E.call(`ensure(uint256,uint256,${B},${B})`, bothArgs(pk, c));
+export const ensureData = (pk: string, c: Curve) => E.call(V.ensure, bothArgs(pk, c));
 
 /** Each wedgie's second key, the chip's own P-256 key (PQ Safe Signer 8): with it a Safe's owner needs both.
  *  null: the wedgie has none yet. undefined: an app from before version 8, which signs with one key. */
@@ -57,7 +125,7 @@ export async function addCurve(w: W.Wedgie): Promise<Curve> {
   if (m.type !== "pq_key") throw new Error(m.error || "The wedgie didn't answer.");
   sawCurve(w, m);
   const c = curves.get(w);
-  if (!c) throw new Error(m.curve_error || "The wedgie made no second key. Update PQ Safe Signer, then try again.");
+  if (!c) throw new Error(m.curve_error || `The wedgie made no second key. Update ${V.name}, then try again.`);
   return c;
 }
 
@@ -67,7 +135,7 @@ export const locked = new WeakMap<W.Wedgie, boolean | undefined>();
 const sawLock = (w: W.Wedgie, m: any) => locked.set(w, typeof m?.locked === "boolean" ? m.locked : undefined);
 /** How many times each wedgie's key has signed (it is good for 340,000). */
 export const counts = new WeakMap<W.Wedgie, number>();
-export const GOOD = OLD ? 20000 : 340000;
+export const GOOD = V.good;
 /** Its app is from before version 14: its key is another kind, which this page no longer signs with. */
 export const old = new WeakMap<W.Wedgie, boolean>();
 /** Its public key (72 hex: P, the root), or "" when it has made none yet. */
@@ -89,14 +157,14 @@ export async function lockKey(w: W.Wedgie) {
 }
 /** The wedgie asks "Make a new key?" and makes it on green: 3 minutes (1,024 one-time keys are worked out). */
 export async function makeKey(w: W.Wedgie, say: (s: string, pct?: number) => void = () => {}): Promise<string> {
-  if (OLD) throw new Error("This page is for old Safes. Make a new key at wedgie.dev/pqsafe.");
+  if (!V.makes) throw new Error("This page is for old Safes. Make a new key at wedgie.dev/pqsafe.");
   const m = await W.withRepl(w, async (r) => {
-    r.onLine = (tag, v) => { if (tag === "making") say("Making the key. About 3 minutes. Keep the wedgie plugged in.", Math.min(99, (+v / 1024) * 100)); };
+    r.onLine = (tag, v) => { if (tag === "making") say(`Making the key: ${V.takes}. Keep the wedgie plugged in.`, Math.min(99, (+v / 1024) * 100)); };
     try { return await r.request({ type: "pq_make" }, 1500000); } finally { r.onLine = null; }
   });
   if (m.type === "refused") throw new Error("The wedgie said no.");
   if (m.type !== "pq_key" || !PK.test(m.pk || "")) throw new Error(m.error || "The wedgie gave no key.");
-  sawLock(w, m); sawCurve(w, m); counts.set(w, 0); old.set(w, false);
+  sawLock(w, m); sawCurve(w, m); if (V.good) counts.set(w, 0); old.set(w, false);
   return m.pk;
 }
 
@@ -105,10 +173,10 @@ const live = (w: W.Wedgie) => W.wedgies().find((x) => !!x.uid && x.uid === w.uid
 
 /** PQ Safe Signer onto this wedgie: old firmware first (its own green press), then the app. A checked install. */
 export async function install(w: W.Wedgie, say: (s: string, pct?: number) => void, rig = false) {
-  if (OLD) throw new Error("This page installs nothing: it is for a wedgie that still has version 13.");
-  say("Getting PQ Safe Signer.", 2);
+  if (!V.makes) throw new Error("This page installs nothing: it is for a wedgie that still has version 13.");
+  say(`Getting ${V.name}.`, 2);
   const m = await firmwareManifest(), cart = m.carts.find((c) => c.mod === APP);
-  if (!cart) throw new Error("PQ Safe Signer isn't on wedgie.dev's shelf.");
+  if (!cart) throw new Error(`${V.name} isn't on wedgie.dev's shelf.`);
   if (!rig && w.version !== m.version) {
     const res = await W.withRepl(w, async (r) => {
       const res = await installCore(r, (p) => say(`Updating the firmware to ${m.version} first. Press green on the wedgie if it asks.`, 5 + 40 * p));
@@ -122,12 +190,12 @@ export async function install(w: W.Wedgie, say: (s: string, pct?: number) => voi
     }
   }
   // the local test rig's shelf isn't signed: there, and only there, it goes on through full control
-  if (rig) await W.withRepl(w, async (r) => { await takeOver(r, () => {}, "Install PQ Safe Signer"); try { await useApp(r, cart, () => {}, { launcher: false, manifest: m }); } finally { await r.leave({ reset: true }); } });
-  else await W.withRepl(w, (r) => useApp(r, cart, (p) => say("Installing PQ Safe Signer. Press green on the wedgie if it asks.", 50 + 40 * p), { manifest: m }));
+  if (rig) await W.withRepl(w, async (r) => { await takeOver(r, () => {}, `Install ${V.name}`); try { await useApp(r, cart, () => {}, { launcher: false, manifest: m }); } finally { await r.leave({ reset: true }); } });
+  else await W.withRepl(w, (r) => useApp(r, cart, (p) => say(`Installing ${V.name}. Press green on the wedgie if it asks.`, 50 + 40 * p), { manifest: m }));
   // (12-01, a fresh install: it was running, but this looked at the entry from before the restart for 90 s)
   for (let i = 0; i < 90 && live(w).running !== APP; i++) { say("Installed. The wedgie is starting it.", 92); if (i % 10 === 5) W.reidentify(live(w)); await sleep(1000); }
   if (live(w).running !== APP) throw new Error("Installed. Unplug the wedgie and plug it back in.");
-  say("PQ Safe Signer is on.");
+  say(`${V.name} is on.`);
 }
 
 /**
@@ -173,7 +241,7 @@ export async function sign(w: W.Wedgie, chain: number, safe: string, t: E.SafeTx
     }
     let send = tx;
     if ((data.length - 2) / 2 > LINE_DATA) {
-      if (!step) { if ((data.length - 2) / 2 > 2000) throw new Error("This transaction is too big for your wedgie's PQ Safe Signer. Update it, then try again."); }
+      if (!step) { if ((data.length - 2) / 2 > 2000) throw new Error(`This transaction is too big for your wedgie's ${V.name}. Update it, then try again.`); }
       else { await pieces("pq_data", data.slice(2), {}); send = { ...tx, data: "@" }; }
     }
     try { return await r.request({ type: "pq_sign", tx: two ? { ...send, both: true } : send }, 300000); } finally { r.onLine = null; }
@@ -184,10 +252,8 @@ export async function sign(w: W.Wedgie, chain: number, safe: string, t: E.SafeTx
   if (typeof m.count === "number") counts.set(w, m.count);
   const sig = E.bytes("0x" + sigHex);
   const signed = two ? slhHash(chain, owner, hash) : hash;
-  if (two && String(m.slhHash).toLowerCase() !== signed) throw new Error("The wedgie's second signature is for something else: not sent. Update PQ Safe Signer.");
-  const good1 = OLD ? (await import("../pq/lsf")).verify(E.bytes("0x" + pk), E.bytes(signed), sig)
-    : (await import("../pq/lsp")).verify(E.bytes("0x" + pk), E.cat(E.bytes(signed), new Uint8Array(4)), sig);
-  if (sig.length !== SIG || !good1) throw new Error("The signature didn't check in this browser: not sent.");
+  if (two && String(m.slhHash).toLowerCase() !== signed) throw new Error(`The wedgie's second signature is for something else: not sent. Update ${V.name}.`);
+  if (sig.length !== SIG || !(await V.verify(pk, signed, sig))) throw new Error("The signature didn't check in this browser: not sent.");
   if (!two) return E.hex(E.cat(E.aword(owner), E.word(65), new Uint8Array([0]), E.word(sig.length), sig));
   // the chip key's half: the WebAuthn message of the Safe tx hash, as Safe's signer contract rebuilds it
   const cv = m.curve as E.WedgieSig, utf = (x: string) => new TextEncoder().encode(x);

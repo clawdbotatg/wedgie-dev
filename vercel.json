@@ -41,6 +41,19 @@
       ]
     },
     {
+      "source": "/slhdsasafe(.*)",
+      "headers": [
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin-allow-popups"
+        },
+        {
+          "key": "Cross-Origin-Embedder-Policy",
+          "value": "unsafe-none"
+        }
+      ]
+    },
+    {
       "source": "/safe(.*)",
       "headers": [
         {
@@ -280,12 +293,20 @@
       "destination": "/pqsafe.html"
     },
     {
+      "source": "/slhdsasafe/:id",
+      "destination": "/slhdsasafe.html"
+    },
+    {
       "source": "/pqsafe13/:id",
       "destination": "/pqsafe.html"
     },
     {
       "source": "/pqsafe/:id/:sub",
       "destination": "/pqsafe.html"
+    },
+    {
+      "source": "/slhdsasafe/:id/:sub",
+      "destination": "/slhdsasafe.html"
     },
     {
       "source": "/pqsafe13/:id/:sub",
@@ -334,6 +355,10 @@
     {
       "source": "/pqsafe",
       "destination": "/pqsafe.html"
+    },
+    {
+      "source": "/slhdsasafe",
+      "destination": "/slhdsasafe.html"
     },
     {
       "source": "/pqsafe13",
