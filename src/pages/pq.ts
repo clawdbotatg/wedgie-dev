@@ -54,6 +54,25 @@ const PAGE = `
   <li><b>Bad firmware could copy the post-quantum key</b> while it signs. It can't copy the P-256 key, and the Safe needs both.</li>
 </ul>
 
+<h2>Two choices</h2>
+<p>Since December 10 there are two post-quantum Safes. Both need the chip's P-256 key too. A wedgie runs one of the two apps at a time.</p>
+<table>
+  <tr><td></td><td><a href="/pqsafe">/pqsafe</a>, the default</td><td><a href="/slhdsasafe">/slhdsasafe</a></td></tr>
+  <tr><td>App</td><td>PQ Safe Signer</td><td>SLH-DSA Safe Signer</td></tr>
+  <tr><td>Signature</td><td>leanSPHINCS, the Ethereum Foundation's</td><td>SLH-DSA, the NIST standard (FIPS 205)</td></tr>
+  <tr><td>Size</td><td>5,646 bytes</td><td>17,088 bytes</td></tr>
+  <tr><td>Gas for a Safe to send</td><td>a few hundred thousand</td><td>about 2.9M</td></tr>
+  <tr><td>A key is good for</td><td>340,000 signatures</td><td>no limit</td></tr>
+  <tr><td>The check on chain</td><td>the Ethereum Foundation's code</td><td>our code</td></tr>
+  <tr><td>Make the key</td><td>3 minutes</td><td>about a minute</td></tr>
+</table>
+<ul>
+  <li><b>For SLH-DSA:</b> it is the NIST standard, and a key never runs out.</li>
+  <li><b>Against:</b> the signature is three times bigger, so a send costs several times the gas. The check on chain is our own code, not the Ethereum Foundation's.</li>
+  <li><b>The same on both:</b> not audited, no backup, small money only. Lose the wedgie and the Safe is stuck.</li>
+  <li><b>Not tried on a real wedgie yet.</b> SLH-DSA Safe Signer is tested on a virtual wedgie and on copies of Ethereum and Base.</li>
+</ul>
+
 <h2>The problem</h2>
 <ul>
   <li>A wedgie owns a Safe with a P-256 key in its secure chip.</li>
@@ -201,7 +220,7 @@ const PAGE = `
   <li>Its passkey signer: ${at("0x7084c1eBF2745393749A86bE087c1f4305826FD1", false)}</li>
   <li>${out("https://etherscan.io/tx/" + TX, "A send from it")}: one transaction, both signatures in it (288 bytes of P-256, 4,660 of leanSphincs-f).</li>
 </ul>
-<p>Before December 8, with SLH-DSA. Still on chain, on Ethereum and Base; /pqsafe no longer makes them:</p>
+<p>SLH-DSA. On Ethereum and Base. <a href="/slhdsasafe">/slhdsasafe</a> makes Safes with BothSafeFactory. It only looks for SlhSafeFactory's one-key Safes, to move them to both keys:</p>
 <ul>
   <li><b>BothSafeFactory</b> (${SRC("BothSafeFactory")}): ${at("0xAFC14d51bf3aCf40c3c33409eB29e6265E24729b")}</li>
   <li><b>SlhSafeFactory</b>, the post-quantum key alone (${SRC("SlhSafeFactory")}): ${at("0xe664b6eAD25E3BfC8b054D27b99dcF475dA74947")}. The first one, from November, with no code on Etherscan: ${at("0xc7bdA0EF354ff3F547c0DFa15Cd56cfdD6746f62")}</li>
@@ -220,7 +239,8 @@ const PAGE = `
   <li>A review of our two contracts and of our signer.</li>
   <li>Safe's own contract for two keys in place of ours, when Safe ships one.</li>
   <li>An address that stays the same when the key changes.</li>
-  <li>Safe Signer and <a href="/safe">/safe</a>. A test app and <a href="/pqsafe">/pqsafe</a> for now.</li>
+  <li>The NIST standard beside it. Done: SLH-DSA Safe Signer and <a href="/slhdsasafe">/slhdsasafe</a>, December 10. Next: a real send from a real wedgie, and a review.</li>
+  <li>Safe Signer and <a href="/safe">/safe</a>. Two test apps for now.</li>
   <li>An audit by people.</li>
 </ol>
 <p>Later: one proof for all of a Safe's owners (a STARK over their hash signatures), so who signed stays private.</p>

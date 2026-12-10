@@ -4,6 +4,8 @@
 // as wedgie.dev/pqsafe sends it. tools/pqchip.mjs has no secure chip and stubs the second key, so it never
 // ran this path: version 8 to 10 ran out of memory here on a real wedgie (Austin, 12-05 and 12-06).
 //   node tools/pqreal.mjs [--app <wedgie-pqsafe checkout>] [--log <file>]      (default: the shelf's copy)
+//   node tools/pqreal.mjs --slh [--app <wedgie-slhdsasafe checkout>]: SLH-DSA Safe Signer, the same run. Its key
+//     is started on the wedgie (green on "No key yet"), never by pq_make; pq_make then only adds the chip key.
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { join, dirname } from "node:path";
@@ -13,15 +15,17 @@ import { host } from "./rp2040/chip.mjs";
 import { trustM, newTrustM } from "../src/chip/trustm.ts";
 import * as E from "../src/safe/eth.ts";
 import * as Clear from "../src/safe/clear.ts";
-import * as A from "../src/safe/pqaddr.ts";
+import * as A14 from "../src/safe/pqaddr.ts";
+import * as ASLH from "../src/safe/pqaddrslh.ts";
 
 const root0 = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
+const SLH = args.includes("--slh"), MOD = SLH ? "slhdsasafe" : "pqsafe", A = SLH ? ASLH : A14, PK = SLH ? /^[0-9a-f]{64}$/ : /^[0-9a-f]{72}$/;
 const appDir = args.includes("--app") ? args[args.indexOf("--app") + 1] : null;
 const F = firmware();
 if (appDir) {
   const a = JSON.parse(readFileSync(join(appDir, "wedgie.json"), "utf8")).apps[0];
-  const i = F.carts.findIndex((c) => c.mod === "pqsafe");
+  const i = F.carts.findIndex((c) => c.mod === MOD);
   if (i >= 0) F.carts.splice(i, 1);
   a.chipuse = true;
   F.app(a, Object.fromEntries(a.files.filter((n) => existsSync(join(appDir, n))).map((n) => [n, readFileSync(join(appDir, n))])));
@@ -77,7 +81,7 @@ const bg = () => {
 const asked = () => { const px = (y) => frame.readUInt16BE(2 * (y * 240 + 3)), g = px(200), r = px(230); return ((g >> 5) & 63) > 40 && (g >> 11) < 10 && (r >> 11) > 20 && ((r >> 5) & 63) < 20; };
 let h;
 const tm = trustM(newTrustM(), () => h.chip.ms, () => {});
-h = host({ fs: image(F, "pqsafe"), onData: (b) => { all += Buffer.from(b).toString("latin1"); } });
+h = host({ fs: image(F, MOD), onData: (b) => { all += Buffer.from(b).toString("latin1"); } });
 function wire() {     // the buttons up, and the Trust M on I2C0 (GP4/GP5), as src/chip/sim.ts wires it: each byte takes its time at 400 kHz
   const mcu = h.chip.mcu, i2c = mcu.i2c[0];
   screen(mcu);
@@ -99,15 +103,15 @@ function ask(msg, ms, name) {
   const rid = ++id, re = new RegExp(`\\{[^\\n]*"id": ${rid}[,}][^\\n]*\\n`), from = all.length, end = h.chip.ms + ms;
   h.take();
   h.chip.write(JSON.stringify({ id: rid, ...msg }) + "\n");
-  let got = null, first = null;
+  let got = null, first = null, red = false;
   const answered = () => { const m = h.out.match(re); if (m) got = JSON.parse(m[0]); return !!m; };
   if (name) {                                  // its first page: read (black) or the red one that takes the long hold
     h.until(() => answered() || asked(), 60000, 20);
     h.chip.run(1200);
     if (!answered()) { first = bg(); if (shots) png(join(shots, name.replace(/[^a-z]+/g, "-") + ".png")); }
   }
-  for (let i = 0; !answered() && h.chip.ms < end; i++) { if (!h.until(answered, 2000, 20)) { if (shots && name && i < 12) png(join(shots, name.replace(/[^a-z]+/g, "-") + "-" + i + ".png")); tap(i % 3 === 2 ? 6500 : 150); } }     // every third press is held: a red page takes 6 s
-  return { got, first, out: all.slice(from) };
+  for (let i = 0; !answered() && h.chip.ms < end; i++) { if (!h.until(answered, 2000, 20)) { if (asked() && bg() === "red") red = true; if (shots && name && i < 12) png(join(shots, name.replace(/[^a-z]+/g, "-") + "-" + i + ".png")); tap(i % 3 === 2 ? 6500 : 150); } }     // every third press is held: a red page takes 6 s
+  return { got, first, red, out: all.slice(from) };
 }
 const said = (r) => `${r.got?.type || "no answer"}${r.got?.error ? " (" + r.got.error.slice(0, 70) + ")" : ""}${r.got?.curve_error ? " (" + r.got.curve_error.slice(0, 70) + ")" : ""}`;
 const mem = (r) => BAD.test(r.out) || BAD.test(r.got?.error || "");
@@ -115,11 +119,22 @@ const mem = (r) => BAD.test(r.out) || BAD.test(r.got?.error || "");
 if (!h.until((b) => b.includes('"ready"'), 30000, 20)) { console.log("no ready line:", JSON.stringify(h.out.slice(-400))); process.exit(1); }
 h.chip.run(1500);
 let hi = h.req({ type: "hello", id: ++id }, 8000);
-check(hi?.running === "pqsafe" && !hi?.pq, `a new wedgie runs ${hi?.app}, no key yet (${hi?.ram} B free)`);
+check(hi?.running === MOD && !hi?.pq, `a new wedgie runs ${hi?.app}, no key yet (${hi?.ram} B free)`);
 
-let r = ask({ type: "pq_make" }, 1200000);     // 2 minutes of the wedgie's time: 1,024 one-time keys
+let r;
+if (SLH) {       // the key is started on the wedgie: green on "No key yet", green at "Make a new key?", green at "Add the chip key?"
+  const from = all.length, end = h.chip.ms + 1200000;
+  let m = null;
+  const made = () => { m = all.slice(from).match(/\{[^\n]*"type": "pq_key"[^\n]*\n/); return !!m; };
+  if (shots) png(join(shots, "no-key.png"));
+  for (let i = 0; !made() && h.chip.ms < end; i++) { if (!h.until(made, 2000, 20)) { if (shots && i < 6) png(join(shots, "make-" + i + ".png")); tap(); } }
+  r = { got: m ? JSON.parse(m[0]) : null, out: all.slice(from) };
+  check(r.got?.id == null && !!r.got, `the key was started on the wedgie, with no request from the computer (${said(r)})`);
+  const k = h.req({ type: "pq_key", id: ++id }, 8000);
+  check(k?.pk === r.got?.pk && k?.scheme === "slh-dsa-sha2-128f" && k?.locked === true, `pq_key says the same key, locked, ${k?.scheme}`);
+} else r = ask({ type: "pq_make" }, 1200000);     // 2 minutes of the wedgie's time: 1,024 one-time keys
 const pk = r.got?.pk || "", cv = r.got?.curve;
-check(r.got?.type === "pq_key" && /^[0-9a-f]{72}$/.test(pk) && !!cv?.x && !mem(r), `"Make the key": both keys made, green at each question (${said(r)})`);
+check(r.got?.type === "pq_key" && PK.test(pk) && !!cv?.x && !mem(r), `"Make the key": both keys made, green at each question (${said(r)})`);
 h.chip.run(8000);                              // home: it works its owner address out
 hi = h.req({ type: "hello", id: ++id }, 20000);
 const both = pk && cv ? A.bothAt(pk, cv) : "";
@@ -152,16 +167,20 @@ Clear.loadFrom(async (p) => { try { return JSON.parse(readFileSync(join(root0, "
 const SAFE = "0x5Ecb54A8E01382e34eE51a0e041dffb013bfAe82", Z = "0x" + "0".repeat(40);
 // the last word: the first page's look. Black is read in words; red is "can't read this" and takes a 6 s hold
 const TXS = [
-  ["add an owner", { to: SAFE, value: "0", data: E.addOwnerData("0x34aA3F359A9D614239015126635CE7732c18fDF3", 1) }, "black"],
+  ["add an owner", { to: SAFE, value: "0", data: E.addOwnerData("0x34aA3F359A9D614239015126635CE7732c18fDF3", 1) }, "black", true],
+  // --slh only: the wedgie's own owner contract as the new owner is no warning; anyone else's is a red page (audit 12-10, A1)
+  ...(SLH ? [["add THIS wedgie as an owner", { to: SAFE, value: "0", data: E.addOwnerData(both, 1) }, "black", false]] : []),
   ["a plain send", { to: "0x1111111111111111111111111111111111111111", value: "2000000000000000", data: "0x" }, "black"],
   ["a USDC send", { to: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", value: "0", data: E.call("transfer(address,uint256)", [E.aword("0x1111111111111111111111111111111111111111"), E.word(25_000000n)]) }, "black"],
   ["a call nothing reads", { to: "0x1111111111111111111111111111111111111111", value: "0", data: "0xdeadbeef" + "00".repeat(64) }, "red"],
   ["add an owner, again", { to: SAFE, value: "0", data: E.addOwnerData("0x34aA3F359A9D614239015126635CE7732c18fDF3", 2) }, "black"],
   ["a USDC send, again", { to: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", value: "0", data: E.call("transfer(address,uint256)", [E.aword("0x1111111111111111111111111111111111111111"), E.word(1_000000n)]) }, "black"],
 ];
-const lsp = await import("../src/pq/lsp.ts");
+const lsp = await import("../src/pq/lsp.ts"), slh = await import("../src/pq/slh.ts");
+const SIG = SLH ? slh.sigSize("128f") : lsp.SIG;
+const good1 = (msg, sig) => SLH ? slh.verify("128f", E.bytes("0x" + pk), slh.wrap(E.bytes(msg)), sig) : lsp.verify(E.bytes("0x" + pk), E.cat(E.bytes(msg), new Uint8Array(4)), sig);
 let n = 0;
-for (const [what, part, look] of args.includes("--one") ? TXS.slice(0, 1) : args.includes("--three") ? TXS.slice(0, 3) : TXS) {
+for (const [what, part, look, warns] of args.includes("--one") ? TXS.slice(0, 1) : args.includes("--three") ? TXS.slice(0, 3) : TXS) {
   const t = { chainId: 1, safe: SAFE, operation: 0, safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: Z, refundReceiver: Z, nonce: n++, ...part, both: true };
   // as src/safe/pq.ts sign does it: the newest clear-review round first, then the bundle made with it
   const l = JSON.parse(readFileSync(join(root0, "public/clear/review/latest.json"), "utf8"));
@@ -178,13 +197,14 @@ for (const [what, part, look] of args.includes("--one") ? TXS.slice(0, 1) : args
   check(r.first === look, `${what}: its first page is ${look === "black" ? "read in words (black)" : "the red one"} (${r.first})`);
   const sig = E.bytes("0x" + [...r.out.matchAll(/@sig "([0-9a-f]+)"/g)].map((x) => x[1]).join(""));
   const hash = E.safeTxHash(1, SAFE, t), want = both ? A.slhHash(1, both, hash) : "0x";
-  const good = r.got?.type === "pq_sig" && sig.length === lsp.SIG && lsp.verify(E.bytes("0x" + pk), E.cat(E.bytes(want), new Uint8Array(4)), sig);
+  const good = r.got?.type === "pq_sig" && sig.length === SIG && String(r.got?.slhHash).toLowerCase() === want.toLowerCase() && good1(want, sig);
   check(good && !!r.got?.curve?.r && !mem(r), `${what}, both keys${cb ? `, a ${cb.length / 2} B bundle` : ""}: signed, and the post-quantum half checks (${said(r)})`);
+  if (SLH && warns !== undefined) check(r.red === warns, warns ? `${what}: a red page says the new owner is not this wedgie` : `${what}: no red page`);
   if (!good) console.log("     it said:", JSON.stringify(r.out.replace(/@sig "[0-9a-f]+"\r?\n/g, "").slice(-1200)));
   h.chip.run(3000);
   const e = h.req({ type: "hello", id: ++id }, 20000);
   console.log(`     ${e?.ram} B free after`);
-  check(e?.pq_count === n, `it counted that signature: ${e?.pq_count} of 340,000`);
+  if (!SLH) check(e?.pq_count === n, `it counted that signature: ${e?.pq_count} of 340,000`);
 }
 check(!BAD.test(all), "no memory error anywhere in what the wedgie said");
 console.log(failed ? `${failed} FAILED` : "all checks passed");

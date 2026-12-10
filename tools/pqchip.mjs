@@ -14,6 +14,10 @@
 // (a Safe whose owner needs the chip's P-256 key too): --only-both runs just that.
 //   node tools/pqchip.mjs [--app <wedgie-pqsafe checkout>] [--shots <dir>]      (default: the shelf's copy)
 // Needs uv (the flash image: littlefs-python), cc, and ../wedgie-pq (mp/lsp/lsp.c; or WEDGIE_PQ=<a checkout>).
+//   node tools/pqchip.mjs --slh --app <wedgie-slhdsasafe checkout>: SLH-DSA Safe Signer (clawdbotatg/wedgie-slhdsasafe),
+//     the same run. Its signature is wedgie-pq's mp/slh/slh.c's, byte for byte, and checks in src/pq/slh.ts. No
+//     count and no saved tree; in their place: a saved key that isn't the seed's, a signature damaged before its
+//     last check (no byte leaves), a new key saved only after its test signature, the key started on the wedgie.
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { join } from "node:path";
@@ -26,21 +30,25 @@ import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
 const root0 = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
+const SLH = args.includes("--slh"), MOD = SLH ? "slhdsasafe" : "pqsafe", NAME = SLH ? "SLH-DSA Safe Signer" : "PQ Safe Signer";
+/** A REPL script written for pqsafe, for this app: the module under the same name. */
+const PY = (t) => SLH ? t.replace(/^(import [^\n]*\b)pqsafe, save/m, "$1slhdsasafe as pqsafe, save") : t;
 const appDir = args.includes("--app") ? args[args.indexOf("--app") + 1] : null;
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
 if (shots) mkdirSync(shots, { recursive: true });
 const F = firmware();
 if (appDir) {
   const a = JSON.parse(readFileSync(join(appDir, "wedgie.json"), "utf8")).apps[0];
-  const i = F.carts.findIndex((c) => c.mod === "pqsafe");
+  const i = F.carts.findIndex((c) => c.mod === MOD);
   if (i >= 0) F.carts.splice(i, 1);
   a.chipuse = true;                   // as the release says of it (tools/release.mjs: its code opens the chip)
   F.app(a, Object.fromEntries(a.files.filter((n) => existsSync(join(appDir, n))).map((n) => [n, readFileSync(join(appDir, n))])));
 }
-const cart = F.carts.find((c) => c.mod === "pqsafe");
-console.log(`PQ Safe Signer (${appDir || "the shelf's copy"}): ${cart.files.join(" ")}`);
+const cart = F.carts.find((c) => c.mod === MOD);
+if (!cart) { console.log(`FAIL ${NAME} is not on the shelf: --app <its checkout>`); process.exit(1); }
+console.log(`${NAME} (${appDir || "the shelf's copy"}): ${cart.files.join(" ")}`);
 
-const PK = "58298df8c9806d76f925edc92afa2f07a1b2" + "00112233445566778899aabbccddeeff0c1d";
+const PK = SLH ? "58298df8c9806d76f925edc92afa2f07" + "00112233445566778899aabbccddeeff" : "58298df8c9806d76f925edc92afa2f07a1b2" + "00112233445566778899aabbccddeeff0c1d";
 const KEYS = { A: 15, B: 17, X: 19, Y: 21, up: 2, down: 18, left: 16, right: 20, press: 3 };
 const BAD = /MemoryError|memory allocation failed|wedgie broke/;
 let all = "", failed = 0, id = 100;
@@ -51,7 +59,7 @@ const SAFE = "0x8aafd464ecbd1a5061b896a050bbcdcf274a683c", TO = "0x1111111111111
 const BASE = { chainId: 1, safe: SAFE, to: TO, value: "2000000000000000", data: "0x", operation: 0, safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: Z, refundReceiver: Z, nonce: 0 };
 if (!args.includes("--only-sign") && !args.includes("--only-both")) {
 Clear.loadFrom(async (p) => { try { return JSON.parse(readFileSync(join(root0, "public", "clear", `${p}.json`), "utf8")); } catch { return null; } });
-const h = host({ fs: image(F, "pqsafe", { "saves/pqsafe/spk.json": Buffer.from(JSON.stringify(PK)) }), onData: (b) => { all += Buffer.from(b).toString("latin1"); } });
+const h = host({ fs: image(F, MOD, { [SLH ? "saves/slhdsasafe/pk.json" : "saves/pqsafe/spk.json"]: Buffer.from(JSON.stringify(PK)) }), onData: (b) => { all += Buffer.from(b).toString("latin1"); } });
 for (const p of Object.values(KEYS)) h.chip.mcu.gpio[p].setInputValue(true);
 const A = h.chip.mcu.gpio[KEYS.A];
 /** Hold a button down for ms of the chip's time. */
@@ -106,8 +114,12 @@ const asked = () => { const px = (y) => frame.readUInt16BE(2 * (y * 240 + 3)), g
 if (!h.until((b) => b.includes('"ready"'), 30000, 20)) { console.log("no ready line:", JSON.stringify(h.out.slice(-400))); process.exit(1); }
 h.chip.run(1500);
 const hi = h.req({ type: "hello", id: ++id }, 8000);
-check(hi?.running === "pqsafe" && hi?.pq === PK, `hello: running pqsafe (${hi?.app}), its key (${hi?.ram} B free)`);
+check(hi?.running === MOD && hi?.pq === PK, `hello: running ${MOD} (${hi?.app}), its key (${hi?.ram} B free)`);
 if (shots) png(join(shots, "home.png"));
+if (SLH) {     // green starts a key only when there is none
+  tap("A"); h.chip.run(1500);
+  check(!asked() && !/pq_key|refused/.test(h.out), "a wedgie with a key: green at home asks nothing");
+}
 
 
 /** Send a pq_sign. steps: what to do at each page, in order: "tap", "no", or a number (ms to hold green).
@@ -271,9 +283,9 @@ check(!r.signed && !BAD.test(r.out), "USB messages while the question is up sign
 clear();
 
 // "tries left: 3" is the planned first step (a kept block goes back, the bundle stays). Less means words were lost.
-const low = all.split("\n").filter((x) => /pqsafe: no memory, tries left: [012]/.test(x));
+const low = all.split("\n").filter((x) => new RegExp(MOD + ": no memory, tries left: [012]").test(x));
 check(!low.length, `the reader never gave up a bundle for want of memory${low.length ? ": " + low.join(" | ") : ""}`);
-check(!BAD.test(all.replace(/pqsafe: no memory, tries left: 3[^\n]*/g, "")), "no other memory error anywhere");
+check(!BAD.test(all.replace(new RegExp(MOD + ": no memory, tries left: 3[^\\n]*", "g"), "")), "no other memory error anywhere");
 const end = h.req({ type: "hello", id: ++id }, 8000);
 console.log(`     free heap at the end: ${end?.ram} bytes`);
 }
@@ -286,6 +298,19 @@ async function standIn() {
   const { execFileSync } = await import("node:child_process");
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
+  if (SLH) {     // two derives (the labels "... a" and "... b"): SK.seed, SK.prf | PK.seed, 16 spare
+    const c = join(process.env.WEDGIE_PQ || join(root0, "..", "wedgie-pq"), "mp", "slh", "slh.c");
+    if (!existsSync(c)) { console.log(`FAIL no ${c}: set WEDGIE_PQ to a wedgie-pq checkout`); process.exit(1); }
+    const dir = mkdtempSync(join(tmpdir(), "pqchip-")), bin = join(dir, "slhhost");
+    execFileSync("cc", ["-O2", "-DSLH_HOST", "-o", bin, c]);
+    const d = (l) => createHash("sha256").update(Buffer.concat([Buffer.from("slh-dsa safe owner 0 " + l), Buffer.from("a test word")])).digest();
+    const a = d("a"), b = d("b"), hx = (x) => x.toString("hex");
+    const sign = (hash) => {
+      const [root, sig] = execFileSync(bin, ["1", hx(a.subarray(0, 16)), hx(a.subarray(16, 32)), hx(b.subarray(0, 16)), "0000" + hash.replace(/^0x/, "")], { stdio: ["ignore", "pipe", "ignore"] }).toString().trim().split("\n");
+      return { pk: hx(b.subarray(0, 16)) + root, sig };
+    };
+    return { seed: a, pk: sign("00".repeat(32)).pk, sign, nodes: null };
+  }
   const c = join(process.env.WEDGIE_PQ || join(root0, "..", "wedgie-pq"), "mp", "lsp", "lsp.c");
   if (!existsSync(c)) { console.log(`FAIL no ${c}: set WEDGIE_PQ to a wedgie-pq checkout`); process.exit(1); }
   const dir = mkdtempSync(join(tmpdir(), "pqchip-")), bin = join(dir, "lsphost");
@@ -299,7 +324,26 @@ async function standIn() {
   return { seed, pk, sign, nodes: readFileSync(join(dir, "nodes.bin")) };
 }
 /** In the REPL: the stand-in chip, the saves in a dict (no app is running), the key and its saved tree. */
-const STAND = (pk) => `import gc, hashlib, lcd, ui, pqsafe, save, binascii, time
+const STAND = (pk) => SLH ? `import gc, hashlib, lcd, ui, slhdsasafe as pqsafe, save, binascii, time
+import wedgie as W
+class C:
+    def derive(self, slot, n, data, method=None):
+        return hashlib.sha256(data + b"a test " + b"word").digest()[:n]
+pqsafe._chip = lambda: (C(), 0)
+pqsafe.d = lcd.LCD()
+SAVED = {}
+save.store = lambda k, v: SAVED.__setitem__(k, v)
+save.load = lambda k, d=None: SAVED.get(k, d)
+import os
+save.game = "slhdsasafe"            # the signature's file is a real one: the app writes it, reads it back, sends it
+for p in ("/saves", "/saves/slhdsasafe"):
+    try: os.mkdir(p)
+    except OSError: pass
+pqsafe.key = "${pk}"
+print("PK", pqsafe.key, pqsafe.same_key())
+pqsafe.confirm = lambda x: True
+ui.progress = lambda *a, **k: None
+` : `import gc, hashlib, lcd, ui, pqsafe, save, binascii, time
 import wedgie as W
 class C:
     def derive(self, slot, n, data, method=None):
@@ -328,7 +372,82 @@ ui.progress = lambda *a, **k: None
 // No app running, the REPL: a chip that derives from a fixed word stands in for the Trust M (its answers are
 // plain bytes, as the real driver's are), the question is answered yes. After it no part of the secret may be
 // anywhere in RAM.
-if (!args.includes("--no-sign") && !args.includes("--only-both")) {
+if (SLH && !args.includes("--no-sign") && !args.includes("--only-both")) {
+  const { createHash } = await import("node:crypto");
+  const K = await standIn(), slh = await import("../src/pq/slh.ts"), SIG = slh.sigSize("128f");
+  const b = createHash("sha256").update("slh-dsa safe owner 0 b" + "a test word").digest();
+  const secrets = { "SK.seed": K.seed.subarray(0, 16), "SK.prf": K.seed.subarray(16, 32) };
+  const g = host({ fs: image(F, null, Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), ["main.py"]) });
+  g.until((b) => b.includes(">>> "), 30000, 20);
+  const find = () => Object.entries(secrets).filter(([, v]) => [v, v.subarray(0, 8), v.subarray(8)].some((x) => Buffer.from(g.chip.mcu.sram.buffer, g.chip.mcu.sram.byteOffset, g.chip.mcu.sram.length).includes(x))).map(([k]) => k);
+  const t0 = g.chip.ms;
+  const size = `print("SIZE", os.stat("/saves/slhdsasafe/sig.bin")[6])\n`;
+  const o = g.exec(STAND(K.pk) + `W.send = lambda m: print("MSG", m.get("type"), m.get("safeTxHash"), m.get("count"), m.get("error"))
+import slhdsasafe_slh as S
+gc.collect()
+print("FREE", gc.mem_free())
+t = time.ticks_ms()
+pqsafe.on_sign(1, ${JSON.stringify(BASE)})
+print("MS", time.ticks_diff(time.ticks_ms(), t))
+${size}gc.collect()
+print("FREE", gc.mem_free())
+print("CASE2")
+good = pqsafe.key
+pqsafe.key = good[:32] + "00" * 16
+pqsafe.on_sign(2, ${JSON.stringify(BASE)})
+${size}print("CASE3")
+pqsafe.key = "11" * 16 + good[32:]
+pqsafe.on_sign(3, ${JSON.stringify(BASE)})
+${size}pqsafe.key = good
+print("CASE4")
+layer, n = S.layer, [0]
+def bad(st, part):                      # one bit of one part, after the signer made and checked it: only the
+    r = layer(st, part)                 # check of the whole signature (read back from its file) can find it
+    n[0] += 1
+    if n[0] == 9:
+        part[300] ^= 4
+    return r
+S.layer = bad
+pqsafe.on_sign(4, ${JSON.stringify(BASE)})
+S.layer = layer
+print("LAYERS", n[0])
+${size}print("CASE5")
+def stop(st, part):
+    raise ValueError("fault")
+S.layer = stop
+pqsafe.on_sign(5, ${JSON.stringify(BASE)})
+S.layer = layer
+${size}print("CASE6")
+pqsafe.on_sign(6, ${JSON.stringify({ ...BASE, nonce: 1 })})
+gc.collect()
+print("FREE", gc.mem_free())
+print("END")
+`, 3600000);
+  const secs = ((g.chip.ms - t0) / 1000).toFixed(1);
+  const part = (a, b) => o.slice(o.indexOf(a), b ? o.indexOf(b) : undefined), sigOf = (t) => [...t.matchAll(/@sig "([0-9a-f]+)"/g)].map((x) => x[1]).join("");
+  const m = o.match(/MSG pq_sig (0x[0-9a-f]{64}) None /), free = [...o.matchAll(/FREE (\d+)/g)].map((x) => x[1]);
+  const first = o.slice(0, o.indexOf("CASE2")), sig = sigOf(first);
+  if (!m || !o.includes("END")) console.log("     it said:", JSON.stringify(o.replace(/@sig "[0-9a-f]+"\r?\n/g, "").slice(-900)));
+  check(/PK [0-9a-f]{64} True/.test(o), "the stand-in chip's key is the one made on this computer");
+  check(!!m && sig.length === 2 * SIG, `a whole signature on the chip: ${sig.length / 2} bytes in ${((o.match(/MS (\d+)/) || [])[1] / 1000).toFixed(1)} s of its time (free heap ${free[0]} B before, ${free[1]} after; ${secs} s with the rest)`);
+  check(!!m && sig === K.sign(m[1]).sig, "it is, byte for byte, the signature wedgie-pq's signer makes on this computer");
+  check(!!m && slh.verify("128f", E.bytes("0x" + K.pk), slh.wrap(E.bytes(m[1])), E.bytes("0x" + sig)), "src/pq/slh.ts (the page's check) says it is good for that key and hash");
+  check([...first.matchAll(/@sig "([0-9a-f]+)"/g)].every((x, i, a) => x[1].length === 512 || i === a.length - 1), "its lines carry 256 bytes each");
+  const c2 = part("CASE2", "CASE3"), c3 = part("CASE3", "CASE4"), c4 = part("CASE4", "CASE5"), c5 = part("CASE5", "CASE6"), c6 = part("CASE6");
+  check(/MSG error None None the chip's key is not the saved one/.test(c2) && !/@sig/.test(c2), `a saved key whose root isn't the seed's: the signer refuses it, an error and no byte of a signature (${(c2.match(/MSG [^\r\n]*/) || [""])[0].slice(0, 70)})`);
+  check(/MSG error None None the chip's key is not the saved one/.test(c3) && !/@sig/.test(c3), "a saved key with another PK.seed: the same");
+  check(/LAYERS 22/.test(c4) && /MSG error None None the wedgie found a fault/.test(c4) && !/@sig/.test(c4), `one bit of the finished signature changed before its last check: found a fault, and no byte of it leaves (${(c4.match(/MSG [^\r\n]*/) || [""])[0].slice(0, 60)})`);
+  check(/MSG error None None the wedgie found a fault/.test(c5) && !/@sig/.test(c5), "a fault a step finds itself: the same, no byte leaves");
+  const sizes = [...o.matchAll(/SIZE (\d+)/g)].map((x) => x[1]);
+  check(sizes.length === 5 && sizes.every((x) => x === "0"), `after each of them the signature's file is empty (${sizes.join(" ")})`);
+  const m6 = c6.match(/MSG pq_sig (0x[0-9a-f]{64}) None /), s6 = sigOf(c6);
+  check(!!m6 && m6[1] !== m?.[1] && s6 === K.sign(m6[1]).sig, `and the next signing is whole and right again (free heap ${free[2]} B after)`);
+  const left = find();
+  check(!left.length, `after signing, the secret is nowhere in the chip's RAM${left.length ? ": FOUND " + left.join(", ") : " (SK.seed and SK.prf; whole and in halves)"}`);
+  g.exec(`keep = hashlib.sha256(b"slh-dsa safe owner 0 a" + b"a test " + b"word").digest()\n`, 20000);
+  check(find().length >= 2, "(the search finds the secret when it is there)");
+}
+if (!SLH && !args.includes("--no-sign") && !args.includes("--only-both")) {
   const { createHash } = await import("node:crypto");
   const { execFileSync } = await import("node:child_process");
   const { mkdtempSync } = await import("node:fs");
@@ -376,12 +495,13 @@ print("COUNT", pqsafe.count, SAVED.get("signed"))
 // very digest the wedgie hands its chip). Checked: the owner address the wedgie works out is the page's
 // (src/safe/pqaddr.ts), the digest is the WebAuthn message of the Safe tx hash, the post-quantum signature is good
 // for BothSigner.slhHash and not for the bare hash, and without "both" nothing changes.
-if (!args.includes("--no-sign") && !Buffer.from(F.file("pqsafe.mpy")).includes("pq_curve")) console.log("     (this PQ Safe Signer is from before version 8: one key, the both-keys part is skipped)");
+if (!args.includes("--no-sign") && !Buffer.from(F.file(MOD + ".mpy")).includes("pq_curve")) console.log("     (this PQ Safe Signer is from before version 8: one key, the both-keys part is skipped)");
 else if (!args.includes("--no-sign")) {
   const { p256 } = await import("@noble/curves/p256");
   const { sha256 } = await import("@noble/hashes/sha256");
-  const A = await import("../src/safe/pqaddr.ts");
-  const lsp = await import("../src/pq/lsp.ts"), K = await standIn();
+  const A = await import(SLH ? "../src/safe/pqaddrslh.ts" : "../src/safe/pqaddr.ts");
+  const slh = await import("../src/pq/slh.ts");
+  const lsp = SLH ? { SIG: slh.sigSize("128f"), verify: (pk, msg, sig) => slh.verify("128f", pk, slh.wrap(msg.subarray(0, 32)), sig) } : await import("../src/pq/lsp.ts"), K = await standIn();
   const key = 0xA11CEn, pub = p256.ProjectivePoint.BASE.multiply(key).toAffine();
   const curve = { x: "0x" + pub.x.toString(16).padStart(64, "0"), y: "0x" + pub.y.toString(16).padStart(64, "0") };
   const hash = E.safeTxHash(BASE.chainId, BASE.safe, BASE);
@@ -390,7 +510,7 @@ else if (!args.includes("--no-sign")) {
   const cdj = `{"type":"webauthn.get","challenge":"${Buffer.from(E.bytes(hash)).toString("base64url")}",${fields}}`;
   const dg = sha256(E.cat(auth, sha256(new TextEncoder().encode(cdj))));
   const sg = p256.sign(dg, key);
-  const g = host({ fs: image(F, null, { ...Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), "nodes.bin": K.nodes }, ["main.py"]) });
+  const g = host({ fs: image(F, null, { ...Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), ...(K.nodes ? { "nodes.bin": K.nodes } : {}) }, ["main.py"]) });
   g.until((b) => b.includes(">>> "), 30000, 20);
   const o = g.exec(STAND(K.pk) + `out = []
 W.send = lambda m: out.append(m)
@@ -456,7 +576,7 @@ print("FREE", gc.mem_free())
 if (!args.includes("--no-sign") && !args.includes("--only-both")) {
   const g = host({ fs: image(F, null, Object.fromEntries(cart.files.map((n) => [n, F.file(n)])), ["main.py"]) });
   g.until((b) => b.includes(">>> "), 30000, 20);
-  const o = g.exec(`import gc, hashlib, lcd, ui, pqsafe, save
+  const o = g.exec(PY(`import gc, hashlib, lcd, ui, pqsafe, save
 import wedgie as W
 class C:
     """A data object as a Trust M keeps one: its lifecycle (C0) only goes up; a write or a metadata change needs
@@ -499,12 +619,15 @@ W.send = lambda m: out.append(m)
 SAVED = {}
 save.store = lambda k, v: SAVED.__setitem__(k, v)       # no app is running here: its saves, in a dict
 save.load = lambda k, d=None: SAVED.get(k, d)
-import pqsafe_lsp, binascii
+${SLH ? `import binascii, os
+pkey = pqsafe.public_key
+real_make = pqsafe.make_key
+pqsafe.make_key = lambda: pkey()        # the real one (a test signature) runs in the last cases` : `import pqsafe_lsp, binascii
 def pkey():
     """The key the chip gives now: its P (what same_key compares), and no root. Making the whole key is 2 minutes."""
     p = pqsafe.parts(); P = bytearray(18); pqsafe_lsp.param(p, P)
     return binascii.hexlify(P).decode() + "00" * 18
-pqsafe.make_key = lambda mid: pkey()
+pqsafe.make_key = lambda mid: pkey()`}
 def run(f):
     del out[:]; del asked[:]
     try:
@@ -566,7 +689,36 @@ r = run(pqsafe.on_lock); print("T13", r.get("type"), r.get("error"), pqsafe.lock
 c8 = C(); c8.write(0, c8.random(64), erase=True); c8.set_metadata(0, {0xE8: b"\\x21", 0xD1: b"\\xff", 0xD3: b"\\x00", 0xD8: b"\\x21\\xe0\\xe8"})
 c = c8; pqsafe.key = pkey(); pqsafe.locked = False
 r = run(pqsafe.on_lock); print("T14", r.get("type"), r.get("error"), c.m[0xC0])
-`, 600000);
+${SLH ? `# 9. a new key is saved only after its test signature checked
+import slhdsasafe_slh as S
+save.game = "slhdsasafe"
+for p in ("/saves", "/saves/slhdsasafe"):
+    try: os.mkdir(p)
+    except OSError: pass
+pqsafe.make_key = real_make
+c9 = C(); c = c9; pqsafe.key = None; pqsafe.locked = False; SAVED.clear()
+chk, n = S.check, [0]
+def bad(st, part):
+    n[0] += 1
+    if n[0] == 40:
+        raise ValueError("fault")
+    return chk(st, part)
+S.check = bad
+r = run(pqsafe.on_make); print("T15", r.get("type"), r.get("error"), n[0], SAVED.get("pk"), pqsafe.key, SAVED.get("mine"), c.m[0xC0])
+S.check = chk
+# 10. started on the wedgie (no request): the same, its answer has no id. The secret is the one the first try locked
+begin, t = S.begin_hash, []
+def bh(*a):
+    t.append(len(a) > 7 and a[7])
+    return begin(*a)
+S.begin_hash = bh
+del out[:]; del asked[:]
+pqsafe.on_make(None)
+S.begin_hash = begin
+r = out[-1]
+print("T16", r.get("type"), r.get("id", "none"), r.get("scheme"), r.get("locked"), r.get("pk") == pkey(), SAVED.get("pk") == r.get("pk"), pqsafe.key == r.get("pk"), t, asked[0][0], len(r.get("pk") or ""))
+print("T17", os.stat("/saves/slhdsasafe/sig.bin")[6])
+` : ""}`), 3600000);
   const T = (n) => (o.match(new RegExp(`T${n} ([^\r\n]*)`)) || [])[1] || "";
   if (!T(14)) console.log("     it said:", JSON.stringify(o.slice(-900)));
   check(/^False b'\\x01'/.test(T(1)), `a version 5 key: the chip says not locked (${T(1)})`);
@@ -581,6 +733,34 @@ r = run(pqsafe.on_lock); print("T14", r.get("type"), r.get("error"), c.m[0xC0])
   check(/^False/.test(T(12)) && /^raised the chip's slot is fixed in a state this app can't lock.* False/.test(T(13)), `a slot fixed at 07 that can still be rewritten is never called locked (${T(12)}; ${T(13)})`);
   check(/^raised the chip's slot takes updates from outside: not locked b'\\x01'/.test(T(14)), `a slot that takes updates from outside is not locked (${T(14)})`);
   check(/^pq_lock \[\[208\], \[192\]\] b'\\x07' chip: refused/.test(T(10)), `a slot with no closing rule: the rule first, then the lifecycle; a write is refused after (${T(10)})`);
+  if (SLH) {
+    check(/^error the chip gave two different keys, or the new key's test signature did not check.* 40 None None True b'\\x07'/.test(T(15)), `a new key whose test signature does not check: an error, no key saved (${T(15).slice(0, 110)})`);
+    check(/^pq_key None slh-dsa-sha2-128f True True True True \[True\] Make a new key\? 64/.test(T(16)), `the key started on the wedgie: it asks, signs the test message (never a Safe's), saves the key, and answers with no id (${T(16)})`);
+    console.log(`     the test signature's file after "Make the key": ${T(17)} bytes`);
+  }
+}
+
+// ---- the key is started on the wedgie: a real green press at "No key yet", never a press sent over USB.
+// No secure chip here, so the start ends at the chip step (its error is the proof it started).
+if (SLH && !args.includes("--only-sign") && !args.includes("--only-both")) {
+  const g = host({ fs: image(F, MOD) });
+  for (const p of Object.values(KEYS)) g.chip.mcu.gpio[p].setInputValue(true);
+  const up = g.until((b) => b.includes('"ready"'), 30000, 20);
+  g.chip.run(1500);
+  const hi = g.req({ type: "hello", id: ++id }, 8000);
+  check(up && hi?.running === MOD && !hi?.pq, `a wedgie with no key runs ${hi?.app}`);
+  g.take();
+  for (const k of ["A", "press"]) g.chip.write(JSON.stringify({ id: ++id, type: "key", key: k }) + "\n" + JSON.stringify({ id: ++id, type: "press", k }) + "\n");
+  g.chip.run(4000);
+  const usb = g.out;
+  check(!/on_make|pq_key|Traceback/.test(usb), "no key: presses sent over USB start nothing");
+  g.take();
+  const a = g.chip.mcu.gpio[KEYS.A]; a.setInputValue(false); g.chip.run(150); a.setInputValue(true);
+  g.until((b) => /on_make|pq_key|refused/.test(b), 20000, 20);
+  g.chip.run(500);
+  check(/on_make/.test(g.out), `no key: a real press of green starts "Make the key" (${(g.out.match(/\n(\w*Error[^\r\n]*)/) || ["", "it reached the chip step"])[1].slice(0, 60)})`);
+  const e = g.req({ type: "hello", id: ++id }, 8000);
+  check(e?.running === MOD && !e?.pq, "and with no chip to make it from, the app is still up, still no key");
 }
 
 console.log(failed ? `${failed} FAILED` : "all checks passed");
