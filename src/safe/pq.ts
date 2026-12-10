@@ -138,9 +138,13 @@ export const counts = new WeakMap<W.Wedgie, number>();
 export const GOOD = V.good;
 /** Its app is from before version 14: its key is another kind, which this page no longer signs with. */
 export const old = new WeakMap<W.Wedgie, boolean>();
+/** From version 15 a wedgie with no key says so and makes it on its own green button: the page only says to
+ *  follow it (Austin, 12-10: a key isn't started from a website). Version 14 has the page's button. */
+export const onWedgie = new WeakMap<W.Wedgie, boolean>();
 /** Its public key (72 hex: P, the root), or "" when it has made none yet. */
 export async function readKey(w: W.Wedgie): Promise<string> {
   const m = await W.withRepl(w, (r) => r.request({ type: "pq_key" }, 6000));
+  onWedgie.set(w, V.onWedgie || +String(m?.app || "").replace("pqsafe-", "") >= 15);
   old.set(w, m?.scheme !== SCHEME);
   if (old.get(w)) return "";
   if (typeof m?.count === "number") counts.set(w, m.count);

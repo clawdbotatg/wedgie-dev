@@ -838,8 +838,8 @@ export function safe(main: HTMLElement) {
         <p><button class="btn btn-green" id="s-pq-install"${dis()}>Install ${NAME}</button></p>
         <p class="fine">It replaces the app on your wedgie. Put Safe Signer back any time at <a href="/connect">/connect</a>: its key stays in the chip.</p>`;
     else if (PQ && !key && V.bothOnly) h += Pq.old.get(app[0]) ? `<p><b>Update ${NAME}.</b></p><p><button class="btn btn-green" id="s-pq-install"${dis()}>Update ${NAME}</button></p>`
-      : noKey ? `<p><b>This wedgie has no SLH-DSA key yet.</b> Press green on the wedgie, or:</p><p><button class="btn btn-green" id="s-pq-key"${dis()}>Make the key</button></p><p class="fine">The wedgie asks first. Green makes it and locks it in the chip for good. It takes ${V.takes}: keep the wedgie plugged in. A wedgie that had PQ Safe Signer 12 gets the same key back, and its Safes.</p>` : "";
-    else if (PQ && !key) h += Pq.old.get(app[0]) ? `<p><b>Update PQ Safe Signer.</b> It now signs with a new kind of key (leanSPHINCS, the Ethereum Foundation's): the scheme is proven secure. This wedgie makes a new key and new Safes. Move any money out of the old Safes first.</p><p><button class="btn btn-green" id="s-pq-install"${dis()}>Update PQ Safe Signer</button></p>` : noKey ? `<p><b>This wedgie has no post-quantum key yet.</b></p><p><button class="btn btn-green" id="s-pq-key"${dis()}>Make the key</button></p><p class="fine">The wedgie asks first. Green makes it and locks it in the chip for good. It takes 3 minutes: keep the wedgie plugged in.</p>` : "";
+      : noKey ? `<p><b>This wedgie has no SLH-DSA key yet.</b> Press green on your wedgie and follow it. It takes ${V.takes}: keep the wedgie plugged in.</p><p class="fine">A wedgie that had PQ Safe Signer 12 gets the same key back, and its Safes.</p>` : "";
+    else if (PQ && !key) h += Pq.old.get(app[0]) ? `<p><b>Update PQ Safe Signer.</b> It now signs with a new kind of key (leanSPHINCS, the Ethereum Foundation's): the scheme is proven secure. This wedgie makes a new key and new Safes. Move any money out of the old Safes first.</p><p><button class="btn btn-green" id="s-pq-install"${dis()}>Update PQ Safe Signer</button></p>` : noKey && Pq.onWedgie.get(app[0]) ? `<p><b>This wedgie has no post-quantum key yet.</b> Press green on your wedgie and follow it. It takes 3 minutes: keep the wedgie plugged in.</p>` : noKey ? `<p><b>This wedgie has no post-quantum key yet.</b></p><p><button class="btn btn-green" id="s-pq-key"${dis()}>Make the key</button></p><p class="fine">The wedgie asks first. Green makes it and locks it in the chip for good. It takes 3 minutes: keep the wedgie plugged in.</p>` : "";
     else if (PQ && Pq.locked.get(app[0]) === false) h += `<p><b>This key isn't locked in the chip yet.</b> Until it is, an app could erase it, and its Safes' money with it.</p>
         <p><button class="btn btn-green" id="s-pq-lock"${dis()}>Lock the key</button></p><p class="fine">The wedgie asks first: hold green 3 seconds. It's for good: this wedgie keeps this key.</p>`;
     else if (PQ && Pq.curves.get(app[0]) === null) h += `<p><b>This wedgie signs with one key.</b> Add the chip's own key and a Safe needs both: a copied post-quantum key then moves nothing without this wedgie.</p>
@@ -950,11 +950,9 @@ export function safe(main: HTMLElement) {
   async function readPqKey(w: W.Wedgie) {
     try {
       const pk = await Pq.readKey(w);
-      if (!pk) {     // Make the key (the banner's button)
+      if (!pk) {     // Make the key: the wedgie's own green (version 15), or the banner's button. Ask again till it has one
         noKey = true; key = null; fresh(); paintWedgie();
-        // the key can also be started on the wedgie's own screen: look again in a moment, as /safe does. Not
-        // while a job runs (Make the key is one: its own answer brings the key)
-        if (V.onWedgie && !Pq.old.get(w)) { await sleep(3000); if (present(w) && !busy && !asking && wedgie === w && !key) { wedgie = null; paintWedgie(); } }
+        if (Pq.onWedgie.get(w)) setTimeout(() => { if (noKey && !busy && present(w)) readPqKey(w); }, 5000);
         return;
       }
       noKey = false;
@@ -973,6 +971,8 @@ export function safe(main: HTMLElement) {
       else if (!listing && Date.now() - lastFind > 60_000) findSafes();
       keyTries = 0;
     } catch (e) {
+      // no key and it makes its own: no answer means it is making it (3 minutes, it reads nothing). Ask again later
+      if (noKey && Pq.onWedgie.get(w) && present(w)) { setTimeout(() => { if (noKey && !busy && present(w)) readPqKey(w); }, 30000); return; }
       if (!key && ++keyTries <= 6 && present(w)) { await sleep(800 * keyTries); wedgie = null; paintWedgie(); return; }
       fail(e); wedgie = null;
     }

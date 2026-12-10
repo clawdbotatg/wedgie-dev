@@ -4,8 +4,7 @@
 // as wedgie.dev/pqsafe sends it. tools/pqchip.mjs has no secure chip and stubs the second key, so it never
 // ran this path: version 8 to 10 ran out of memory here on a real wedgie (Austin, 12-05 and 12-06).
 //   node tools/pqreal.mjs [--app <wedgie-pqsafe checkout>] [--log <file>]      (default: the shelf's copy)
-//   node tools/pqreal.mjs --slh [--app <wedgie-slhdsasafe checkout>]: SLH-DSA Safe Signer, the same run. Its key
-//     is started on the wedgie (green on "No key yet"), never by pq_make; pq_make then only adds the chip key.
+//   node tools/pqreal.mjs --slh [--app <wedgie-slhdsasafe checkout>]: SLH-DSA Safe Signer, the same run.
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { join, dirname } from "node:path";
@@ -121,20 +120,21 @@ h.chip.run(1500);
 let hi = h.req({ type: "hello", id: ++id }, 8000);
 check(hi?.running === MOD && !hi?.pq, `a new wedgie runs ${hi?.app}, no key yet (${hi?.ram} B free)`);
 
-let r;
-if (SLH) {       // the key is started on the wedgie: green on "No key yet", green at "Make a new key?", green at "Add the chip key?"
-  const from = all.length, end = h.chip.ms + 1200000;
-  let m = null;
-  const made = () => { m = all.slice(from).match(/\{[^\n]*"type": "pq_key"[^\n]*\n/); return !!m; };
-  if (shots) png(join(shots, "no-key.png"));
-  for (let i = 0; !made() && h.chip.ms < end; i++) { if (!h.until(made, 2000, 20)) { if (shots && i < 6) png(join(shots, "make-" + i + ".png")); tap(); } }
-  r = { got: m ? JSON.parse(m[0]) : null, out: all.slice(from) };
-  check(r.got?.id == null && !!r.got, `the key was started on the wedgie, with no request from the computer (${said(r)})`);
-  const k = h.req({ type: "pq_key", id: ++id }, 8000);
-  check(k?.pk === r.got?.pk && k?.scheme === "slh-dsa-sha2-128f" && k?.locked === true, `pq_key says the same key, locked, ${k?.scheme}`);
-} else r = ask({ type: "pq_make" }, 1200000);     // 2 minutes of the wedgie's time: 1,024 one-time keys
+// Version 15: no request starts the key. The wedgie says "No key yet, press green"; green asks, green again makes it
+// (Austin, 12-10). Its answer comes with no id.
+let r = (() => {
+  const from = all.length, end = h.chip.ms + 1200000, re = /\{[^\n]*"type": "(pq_key|error|refused)"[^\n]*\n/g;
+  h.take();
+  let got = null;
+  const answered = () => { for (const m of h.out.match(re) || []) { const j = JSON.parse(m); if (j.id == null) got = j; } return !!got; };   // MicroPython's JSON has its keys in any order
+  h.chip.run(3000);
+  check(!answered(), "no key is started before a press");
+  while (!answered() && h.chip.ms < end) { tap(); h.until(answered, 2000, 20); }
+  return { got, first: null, out: all.slice(from) };
+})();
+if (SLH) { const k = h.req({ type: "pq_key", id: ++id }, 8000); check(k?.pk === r.got?.pk && k?.scheme === "slh-dsa-sha2-128f" && k?.locked === true, `pq_key says the same key, locked, ${k?.scheme}`); }
 const pk = r.got?.pk || "", cv = r.got?.curve;
-check(r.got?.type === "pq_key" && PK.test(pk) && !!cv?.x && !mem(r), `"Make the key": both keys made, green at each question (${said(r)})`);
+check(r.got?.type === "pq_key" && PK.test(pk) && !!cv?.x && !mem(r), `green on the wedgie: both keys made, green at each question (${said(r)})`);
 h.chip.run(8000);                              // home: it works its owner address out
 hi = h.req({ type: "hello", id: ++id }, 20000);
 const both = pk && cv ? A.bothAt(pk, cv) : "";
