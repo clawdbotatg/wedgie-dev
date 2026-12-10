@@ -30,25 +30,25 @@ df608681fbe81de3d918c0d12f11455031ba08658865a5765369764d5d93847e  jiro_levels.bi
 @app  {"mod":"keypad","name":"Keypad","entry":"run","files":["keypad.py"]}
 0cf9561df639b610056d896dbf503f37d4df3c1ef59eab58dfd3118913be23aa  keypad.py
 @app  {"mod":"pqsafe","name":"PQ Safe Signer","entry":"run","usb":true,"chipuse":true,"files":["pqsafe.mpy","pqsafe_addr.mpy","pqsafe_read.mpy","pqsafe_7730.mpy","pqsafe_8362.mpy","pqsafe_book.mpy","pqsafe_wire.mpy","pqsafe_roots.py","pqsafe_icons.py","pqsafe_icons.bin","pqsafe_blockie.py","pqsafe_keccak.py","pqsafe_key.mpy","pqsafe_lsp.mpy"]}
-30130438b9d9eaf04f0a457b2deafa4a928b4ade036e9092aa5c94ba1019d653  pqsafe.mpy
+0e10e5393370b83e99d32983ee2ce308394864f1976a20cc880d250677fce706  pqsafe.mpy
 80021c450f29e3a220780b9690131f81490e5a0436162a7c38463369edae8ac0  pqsafe_addr.mpy
 121c5182a0515bcbfcba4505a00dd6a62b34b8b5394d71712787f60b5104856c  pqsafe_read.mpy
 135bd6907688c9ad780beefb88ce34341313afab28243494bcc0c44831c02e27  pqsafe_7730.mpy
-61c56ab7f4ec85d98c3fb636b97d0d9b641bfdfb04cf49399f119e1fdcf7b759  pqsafe_8362.mpy
+4534025ee84afcf46484cfa1c575104822aff30e8725aeb11ad82afe8382fdd7  pqsafe_8362.mpy
 691b2edff140589f4a32e2eceddbe3566ce2e17a9fac74606afcf6edfa28e53a  pqsafe_book.mpy
 5d0b696ccc84cb181611791028980c00db730ae0e43a21cd0dc4624d78193946  pqsafe_wire.mpy
-479770188cec2d2da9ee7499419eb0a1a2093a8714d35b45b7c411e1734e1ea8  pqsafe_roots.py
-413477e1d2f7ce8c07c35f41a9e7d60fc2492cebb9deb46b0749004aaf9c3c35  pqsafe_icons.py
+080c61260d60b14301a1e06b254e488ad132e3000ae150cecb303385e121619a  pqsafe_roots.py
+5804748ea7dfe8eef6c08e906c7cf3582811efa490028f1089097e5cad28bdab  pqsafe_icons.py
 5103284e98ba1298532b0b5a1f9bb74d1882544795678726c88dda69f63cc012  pqsafe_icons.bin
-8e1199f9070b4076e87ec5b0e7cb465453c5d5379e811752e01f2accab62a55d  pqsafe_blockie.py
+a505a613616ebec1c5feb9a8765c34db0c125ae8bffaaf52d0a18e85360a6a48  pqsafe_blockie.py
 f5465cbfa72b6ea201d7993d09d0c4c163cf40fa1313f7938204bc32c12c94f5  pqsafe_keccak.py
 7981e1b4b7405f64471efb7f86d2b857ea6a4331233afb780414acb033be4d9c  pqsafe_key.mpy
 bfd57fe32247827ffc43f09a6e22bdd0b6d3a8f00290d0087d2402f5e00defda  pqsafe_lsp.mpy
 @app  {"mod":"safe","name":"Safe Signer","entry":"run","usb":true,"chipuse":true,"files":["safe.mpy","safe_read.mpy","safe_7730.mpy","safe_8362.mpy","safe_book.mpy","safe_wire.mpy","safe_roots.py","safe_keccak.py","safe_addr.py","safe_blockie.py","safe_key.py","safe_msg.mpy","safe_sim.mpy","safe_icons.py","safe_icons.bin"]}
-2a69ae621a9cab04ce78c258d3a1aaafa6c08031e8b8c909d43388a4e8d8f533  safe.mpy
+b9ce6bfdb9cdfbe0d2eb75f9a27f9351fba37242c46256570c6c44db6cddef79  safe.mpy
 56d88613054a0a644bb5b5f865b5a73c0b877f05165dd89d121408106233fd41  safe_read.mpy
 24f956cc9d8b734ee8ab4d751eeca4115a6a2c9ca0e528ee33e03d68521adee9  safe_7730.mpy
-343ee1ecbe6837968a2fba670f5e824f8985b7927c78e44508c79b40d84d2920  safe_8362.mpy
+b596476f873f4144c4c1aa7d86bf0cb4ab676a34bb485982f9931b1cf4c61434  safe_8362.mpy
 fe80b1e39dd3a8e51bdd9a55163cbdddee6266bc8daad2c7c30b63aac7a0cddb  safe_book.mpy
 2e73a686ae655c00868cad672afce79dc02b996eec7c7fda410ab8474825542b  safe_wire.mpy
 0d0688271e3a01599f26cb971b6c3a564644baea58a6e9793ec37a898fe58fd8  safe_roots.py
