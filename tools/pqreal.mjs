@@ -117,9 +117,20 @@ h.chip.run(1500);
 let hi = h.req({ type: "hello", id: ++id }, 8000);
 check(hi?.running === "pqsafe" && !hi?.pq, `a new wedgie runs ${hi?.app}, no key yet (${hi?.ram} B free)`);
 
-let r = ask({ type: "pq_make" }, 1200000);     // 2 minutes of the wedgie's time: 1,024 one-time keys
+// Version 15: no request starts the key. The wedgie says "No key yet, press green"; green asks, green again makes it
+// (Austin, 12-10). Its answer comes with no id.
+let r = (() => {
+  const from = all.length, end = h.chip.ms + 1200000, re = /\{[^\n]*"type": "(pq_key|error|refused)"[^\n]*\n/g;
+  h.take();
+  let got = null;
+  const answered = () => { for (const m of h.out.match(re) || []) { const j = JSON.parse(m); if (j.id == null) got = j; } return !!got; };   // MicroPython's JSON has its keys in any order
+  h.chip.run(3000);
+  check(!answered(), "no key is started before a press");
+  while (!answered() && h.chip.ms < end) { tap(); h.until(answered, 2000, 20); }
+  return { got, first: null, out: all.slice(from) };
+})();
 const pk = r.got?.pk || "", cv = r.got?.curve;
-check(r.got?.type === "pq_key" && /^[0-9a-f]{72}$/.test(pk) && !!cv?.x && !mem(r), `"Make the key": both keys made, green at each question (${said(r)})`);
+check(r.got?.type === "pq_key" && /^[0-9a-f]{72}$/.test(pk) && !!cv?.x && !mem(r), `green on the wedgie: both keys made, green at each question (${said(r)})`);
 h.chip.run(8000);                              // home: it works its owner address out
 hi = h.req({ type: "hello", id: ++id }, 20000);
 const both = pk && cv ? A.bothAt(pk, cv) : "";
