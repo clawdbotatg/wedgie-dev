@@ -1939,8 +1939,11 @@ export function safe(main: HTMLElement) {
       && !await askYes(`#${n} is fully signed. Anyone with its signatures can still run it until another transaction takes #${n}. Only Reject stops it for sure.`, "Remove anyway"))
       return;
     const useWallet = !!account && isOwner(account) && (real || !wedgieOwns());
-    let signature: string;
-    if (useWallet) {
+    let signature = "";
+    // /pqsafe: hidden in this browser, with no signature. PQ Safe Signer has no "remove" to sign (the button asked it
+    // for one and waited: nothing happened, Austin 12-10), and no queue would take a post-quantum one.
+    if (PQ) {
+    } else if (useWallet) {
       const from = account = await wallet(chain);
       say("Sign the remove in your wallet. It's a message, not a transaction: no gas.");
       signature = E.ecdsa(await eth().request({ method: "eth_signTypedData_v4", params: [from, JSON.stringify(E.deleteTypedData(c, a, h))] }));
@@ -1956,14 +1959,14 @@ export function safe(main: HTMLElement) {
       const r = await fetch(IWQ, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: c, safe: a, hash: h, nonce: String(n), signature }) });
       if (!r.ok) kept.push(`Instant Wallet said no: ${(await r.json().catch(() => ({}))).error || r.status}`);
     };
-    await Promise.all([within(toSafe()).catch(() => kept.push("Safe's service didn't answer.")), within(toIW()).catch(() => kept.push("Instant Wallet didn't answer."))]);
+    if (!PQ) await Promise.all([within(toSafe()).catch(() => kept.push("Safe's service didn't answer.")), within(toIW()).catch(() => kept.push("Instant Wallet didn't answer."))]);
     const mine = localQ(c, a), hid = hiddenQ(c, a);
     delete mine[h];
     hid[h] = n;                       // hidden in this browser either way
     try { localStorage.setItem(qKey(c, a), JSON.stringify(mine)); localStorage.setItem(hKey(c, a), JSON.stringify(hid)); } catch {}
     if (t.wc) await wcStart().then((m) => m.answerError(t.wc.topic, t.wc.id, "Removed on wedgie.dev")).catch(() => {});
     await load(true);
-    say(kept.length ? `Removed here, but ${kept.join(" ")} Other pages may still show it.` : `Removed #${n}. Your next transaction takes #${n}.`, !!kept.length);
+    say(kept.length ? `Removed here, but ${kept.join(" ")} Other pages may still show it.` : PQ ? `Hidden #${n} in this browser. Your next transaction takes #${n}.` : `Removed #${n}. Your next transaction takes #${n}.`, !!kept.length);
   }
   /** The wedgie signs Safe's DeleteRequest for t (safe-23+): it works out the hash, shows "Remove #n?", waits for A. */
   async function wedgieRemove(t: any) {
