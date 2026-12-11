@@ -12,6 +12,7 @@ import * as W from "../serial/wedgies";
 import * as E from "./eth";
 import { firmwareManifest, installCore, takeOver, useApp } from "../serial/install";
 import * as Clear from "./clear";
+import { unbatch } from "clear-signing-safe-kit";
 import * as A14 from "./pqaddr";
 import * as A13 from "./pqaddr13";
 import * as ASLH from "./pqaddrslh";
@@ -230,6 +231,7 @@ export async function sign(w: W.Wedgie, chain: number, safe: string, t: E.SafeTx
         if (a?.type !== type) throw new Error(`Your wedgie didn't take the transaction: ${a?.error || a?.type || "no answer"}`);
       }
     };
+    let ahead = false;                // the data is on the wedgie already
     if (step && typeof hi.pq_clear === "string") {
       // a newer clear-review round than it saved: robot-checked descriptors then don't read "not audited"
       try {
@@ -239,12 +241,38 @@ export async function sign(w: W.Wedgie, chain: number, safe: string, t: E.SafeTx
           if (a?.type === "pq_review" && typeof a.round === "number") hi.pq_review = a.round;
         }
       } catch { /* the round it has, or none */ }
-      const cb = await Clear.bundle(hi.pq_clear, chain, { to: t.to, data, operation: +t.operation, safe }, +hi.pq_review || 0).catch(() => null);
-      // a bundle it won't take is no reason not to sign: it then shows its own red "can't read this" page
-      if (cb) try { await pieces("pq_clear", cb, { n: cb.length / 2 }); } catch { /* without it */ }
+      // A batch, call by call (PQ Safe Signer 20, hello's pq_pre): the data first, then each call's own bundle, which
+      // the wedgie reads at once and lets go. One bundle for all of a batch can be more than a wedgie holds, and what
+      // didn't fit was left out: a Uniswap sell (approve, Permit2, swap) is 7.3 KB against 6.6, and its swap came up
+      // "Unknown" (Austin, 12-10).
+      let calls: { operation: number; to: string; data: string }[] = [];
+      if (hi.pq_pre && +t.operation === 1) try { calls = unbatch(data); } catch { calls = []; }
+      if (calls.length > 1) {
+        try {
+          await pieces("pq_data", data.slice(2), {});
+          for (let i = 0; i < calls.length; i++) {
+            const c = calls[i];
+            if (c.operation !== 0 || c.data.length < 10) continue;
+            const cb = await Clear.bundle(hi.pq_clear, chain, { to: c.to, data: c.data, operation: 0, safe }, +hi.pq_review || 0).catch(() => null);
+            if (!cb) continue;
+            await pieces("pq_clear", cb, { n: cb.length / 2 });
+            const a = await r.request({ type: "pq_pre", call: i, chainId: chain, safe }, 60000);
+            if (a?.type !== "pq_pre") throw new Error(a?.error || "no answer");
+          }
+          ahead = true;
+        } catch {                     // it lost its place: the data again, and it reads what it can by itself
+          await pieces("pq_data", data.slice(2), {});
+          ahead = true;
+        }
+      } else {
+        const cb = await Clear.bundle(hi.pq_clear, chain, { to: t.to, data, operation: +t.operation, safe }, +hi.pq_review || 0).catch(() => null);
+        // a bundle it won't take is no reason not to sign: it then shows its own red "can't read this" page
+        if (cb) try { await pieces("pq_clear", cb, { n: cb.length / 2 }); } catch { /* without it */ }
+      }
     }
     let send = tx;
-    if ((data.length - 2) / 2 > LINE_DATA) {
+    if (ahead) send = { ...tx, data: "@" };
+    else if ((data.length - 2) / 2 > LINE_DATA) {
       if (!step) { if ((data.length - 2) / 2 > 2000) throw new Error(`This transaction is too big for your wedgie's ${V.name}. Update it, then try again.`); }
       else { await pieces("pq_data", data.slice(2), {}); send = { ...tx, data: "@" }; }
     }
