@@ -195,7 +195,9 @@ export class Repl {
     let got: any = null;
     const prev = this.onJson;
     const p = new Promise<void>((res) => {
-      this.onJson = (v) => { if (v && v.type === "hello") { got = v; res(); } };
+      // Bare MicroPython echoes our own line back: only "id" and "type" in it, not an answer (Windows, 12-11:
+      // a fresh board showed as the Wallet and a reset stopped at "Restarting it").
+      this.onJson = (v) => { if (v && v.type === "hello" && Object.keys(v).length > 2) { got = v; res(); } };
       setTimeout(res, ms);
     });
     await this.write('{"id":1,"type":"hello"}\n');
