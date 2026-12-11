@@ -134,6 +134,24 @@ function still(stop = () => false) {
 }
 function sign(tx, steps, name, wait = 0, cb = null) {
   still();
+  const pre = [], mark = all.length;
+  if (Array.isArray(cb)) {              // a batch call by call (version 20): the data, then [place, bundle] each and a pq_pre
+    let at = 0;
+    for (let o = 2; o < tx.data.length; o += hi.pq_chunk) {
+      const hex = tx.data.slice(o, o + hi.pq_chunk), a = h.req({ id: ++id, type: "pq_data", at, hex }, 20000);
+      at += hex.length / 2;
+      if (a?.type !== "pq_data" || a.have !== at) { console.log("     piece:", JSON.stringify(a)); break; }
+    }
+    for (const [i, b] of cb) {
+      for (let o = 0; o < b.length; o += hi.pq_chunk) {
+        const a = h.req({ id: ++id, type: "pq_clear", at: o / 2, hex: b.slice(o, o + hi.pq_chunk), ...(o ? {} : { n: b.length / 2 }) }, 20000);
+        if (a?.type !== "pq_clear") console.log("     clear piece:", JSON.stringify(a));
+      }
+      pre.push(h.req({ id: ++id, type: "pq_pre", call: i, chainId: tx.chainId, safe: tx.safe }, 90000));
+    }
+    tx = { ...tx, data: "@" };
+    cb = null;
+  }
   for (let o = 0; cb && o < cb.length; o += hi.pq_chunk) {     // the clear-signing bundle first, in pieces
     const a = h.req({ id: ++id, type: "pq_clear", at: o / 2, hex: cb.slice(o, o + hi.pq_chunk), ...(o ? {} : { n: cb.length / 2 }) }, 20000);
     if (a?.type !== "pq_clear") console.log("     clear piece:", JSON.stringify(a));
@@ -169,12 +187,49 @@ function sign(tx, steps, name, wait = 0, cb = null) {
     if (s === "tap") tap("A"); else if (s === "no") tap("Y"); else hold("A", s);
   }
   if (!got) h.until(answered, wait || 2500, 20);
-  return { got, pages, out: all.slice(before) };
+  return { got, pages, pre, out: all.slice(before), said: (all.slice(mark).match(/pqsafe: [^\r\n]*/g) || []).join(" | ") };
 }
 /** After a test that must not have signed: say no, so the app is back home. */
 const clear = () => { h.take(); tap("Y"); h.until((b) => b.includes("refused"), 4000, 20); h.take(); h.chip.run(500); };
 const atChip = (r) => r.got && r.got.type === "error" && !/bad tx|too much|no key/.test(r.got.error || "") && !BAD.test(r.out);
 const say = (r) => `${r.got?.type || "no answer"}${r.got?.error ? " (" + r.got.error.slice(0, 40) + ")" : ""}`;
+
+// ---- a Uniswap sell from a Safe: approve, Permit2, swap, in one batch (--sell: only this). One bundle for all three
+// is 7.3 KB and a wedgie holds 6.6: the swap's descriptor was left out and it came up "Unknown" on a real wedgie
+// (Austin, 12-10). Call by call, each is read. tools/pqchip-sell.json: real router calls from Ethereum.
+{
+  const { asSafeTx, unbatch } = await import("clear-signing-safe-kit");
+  const V = JSON.parse(readFileSync(join(root0, "tools", "pqchip-sell.json"), "utf8"));
+  const WBTC = "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599", P2 = "0x000000000022d473030f116ddee9f6b43ac78ba3";
+  const calls = (d) => [{ to: WBTC, value: 0n, data: E.call("approve(address,uint256)", [E.aword(P2), E.word((1n << 256n) - 1n)]) },
+    { to: P2, value: 0n, data: E.call("approve(address,address,uint160,uint48)", [E.aword(WBTC), E.aword(V.router), E.word((1n << 160n) - 1n), E.word(1799536794n)]) },
+    { to: V.router, value: 0n, data: d }];
+  const perCall = async (t) => (await Promise.all(unbatch(t.data).map(async (c, i) => [i, await Clear.bundle(hi.pq_clear, t.chainId, { to: c.to, data: c.data, operation: 0, safe: t.safe })]))).filter((x) => x[1]);
+  check(hi.pq_pre === 1, `hello says it reads a batch call by call (pq_pre: ${hi.pq_pre})`);
+  for (const [n, d] of V.sells.slice(0, args.includes("--sell") ? 3 : 1).map((x, i) => [i + 1, x.data])) {
+    const b = asSafeTx(calls(d)), t = { ...BASE, to: b.to, value: "0", data: b.data, operation: b.operation };
+    const one = await Clear.bundle(hi.pq_clear, 1, t);
+    let r = sign(t, [...Array(40).fill("tap"), 3300], `sell${n}-old`, 0, one);
+    const old = r.pages.length;
+    check(!r.got && r.pages[old - 1]?.bg === "red", `sell ${n}, one bundle for all (${one.length / 2} B): the last page is red, it can't read the swap (${old} pages)`);
+    clear();
+    const cbs = await perCall(t);
+    r = sign(t, [...Array(40).fill("tap"), 3300], `sell${n}`, 0, cbs);
+    const np = r.pages.length;
+    check(cbs.length === 3 && r.pre.every((a) => a?.type === "pq_pre" && a.read === true), `sell ${n}, call by call (${cbs.map((x) => x[1].length / 2).join(", ")} B): each call is read (${JSON.stringify(r.pre.map((a) => a?.read ?? a?.error))}${r.said ? " " + r.said : ""})`);
+    check(!r.got && np >= 3 && !/no memory/.test(r.said), `sell ${n}: ${np} pages, no memory error; taps and a 3.3 s hold don't sign, the approvals are red (${say(r)})`);
+    clear();
+    r = sign(t, [...Array(np - 1).fill("tap"), 6400], null, 40000, cbs);
+    check(atChip(r) && r.pages.length === np, `sell ${n}: a 6.4 s hold on the last: reached the chip (${say(r)})`);
+  }
+  {     // the data sent, then a pq_sign with no pq_pre at all: read as before; "@" with nothing sent: refused
+    const g = h.req({ id: ++id, type: "pq_sign", tx: { ...BASE, data: "@" } }, 8000);
+    check(g?.type === "error" && /no data/.test(g.error), `"@" with no data sent ahead: an error, no question (${g?.error})`);
+    const g2 = h.req({ id: ++id, type: "pq_pre", call: 0, chainId: 1, safe: SAFE }, 8000);
+    check(g2?.type === "error" && /data first/.test(g2.error), `a pq_pre with no data sent ahead: an error (${g2?.error})`);
+  }
+  if (args.includes("--sell")) { console.log(failed ? `${failed} FAILED` : "all checks passed"); process.exit(failed ? 1 : 0); }
+}
 
 // ---- bad fields: refused before any question
 for (const [what, t] of [["a float value", { ...BASE, value: 1.5 }], ["true as a value", { ...BASE, value: true }], ["a hex string value", { ...BASE, value: "0x10" }],
