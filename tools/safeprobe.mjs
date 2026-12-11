@@ -292,7 +292,12 @@ const to = E.checksum(E.hex(crypto.randomBytes(20)));
 const asked = await asks();
 await page.click("#a-send");
 await page.fill("#n-to", to);
-await page.fill("#n-amt", "0.001");
+await page.fill("#n-amt", "2");      // dollars: ETH is $2,000 here, so 0.001 ETH
+check(await page.isVisible("#n-cur") && /^0\.001 ETH/.test(await page.textContent("#n-usd")), "Send takes dollars: $2 is 0.001 ETH, shown under it: " + await page.textContent("#n-usd"));
+await page.click("#n-usd");          // a tap on that line: type the coin instead
+check(await page.isHidden("#n-cur") && await page.inputValue("#n-amt") === "0.001" && /\$2\.00/.test(await page.textContent("#n-usd")), "a tap swaps to ETH: 0.001, about $2.00 under it");
+await page.click("#n-usd");
+check(await page.isVisible("#n-cur") && await page.inputValue("#n-amt") === "2.00", "and back to dollars: 2.00");
 await page.click("#n-tokbtn");      // the token picker: rows like Assets, ETH picked
 check(await page.$eval("#n-toklist", (l) => !l.hidden && /ETH/.test(l.querySelector(".sx-picked")?.textContent || "") && !!l.querySelector("img.sx-tok")), "Send's token picker: a list with logos, ETH picked");
 if (out) await page.screenshot({ path: `${out}/safe-3a-pick.png` });
@@ -336,7 +341,7 @@ safeDown = true;
 const to2 = E.checksum(E.hex(crypto.randomBytes(20)));
 await page.click("#a-send");
 await page.fill("#n-to", to2);
-await page.fill("#n-amt", "0.002");
+await page.fill("#n-amt", "4");        // dollars: 0.002 ETH
 await page.click("#n-wedgie");
 await says(/In the queue with the wedgie's signature/, "queued with Safe's service down");
 check([...(iwq.get(mine.toLowerCase())?.values() || [])].some((e) => e.sigs.some((x) => eq(x.owner, signer))), "Safe's service down: the wedgie's signature is in Instant Wallet's queue");
@@ -359,7 +364,7 @@ await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base
 const toLink = E.checksum(E.hex(crypto.randomBytes(20)));
 await page.click("#a-send");
 await page.fill("#n-to", toLink);
-await page.fill("#n-amt", "0.003");
+await page.fill("#n-amt", "6");        // dollars: 0.003 ETH
 await page.click("#n-wedgie");
 await says(/In the queue with the wedgie's signature|Saved in this browser only/, "queued with all down");
 await page.click("[data-link]");
@@ -388,7 +393,7 @@ safeDown = false; iwDown = false; rpcDown = false;
 const to3 = E.checksum(E.hex(crypto.randomBytes(20)));
 await page.click("#a-send");
 await page.fill("#n-to", to3);
-await page.fill("#n-amt", "0.003");
+await page.fill("#n-amt", "6");        // dollars: 0.003 ETH
 await page.click("#n-wedgie");
 await says(/In the queue with the wedgie's signature/, "0.003 queued");
 await page.click("[data-reject]");
