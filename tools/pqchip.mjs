@@ -224,6 +224,17 @@ for (const [what, slug, data] of [["add an owner", "addowner", E.addOwnerData(OW
   check(!!cb, `a bundle for "${what}" (${cb ? cb.length / 2 : 0} B)`);
   r = sign(t, ["no"], slug, 0, cb);
   check(r.got?.type === "refused" && r.pages.length === 1 && r.pages[0].bg === "black", `${what}, read: 1 black page, red says no (${say(r)})`);
+  if (SLH && slug === "addowner") {     // SLH-DSA Safe Signer: a new owner that is not this wedgie's is a red page (audit 12-10, A1)
+    r = sign(t, ["tap", 3300], "addowner-red", 0, cb);
+    check(!r.got && r.pages.length === 2 && r.pages[1]?.bg === "red", `${what}, not this wedgie: a red page after it, a 3.3 s hold doesn't sign (${say(r)}, ${r.pages.map((p) => p.bg)})`);
+    clear();
+    r = sign(t, ["tap", 6500], null, 40000, cb);
+    check(atChip(r) && r.pages.length === 2, `${what}, not this wedgie: green, then a 6.5 s hold: reached the chip (${say(r)})`);
+    const [t2, cb2] = await withClear({ ...BASE, to: SAFE, value: "0", data: E.addOwnerData(hi.pq_owner, 1) });
+    r = sign(t2, ["tap"], "addowner-mine", 40000, cb2);
+    check(atChip(r) && r.pages.length === 1 && r.pages[0].bg === "black", `${what}, this wedgie's own owner contract (${hi.pq_owner}): no red page, one press: reached the chip (${say(r)})`);
+    continue;
+  }
   r = sign(t, ["tap"], null, 40000, cb);
   check(atChip(r) && r.pages.length === 1, `${what}, read: one press of green: reached the chip (${say(r)})`);
 }
