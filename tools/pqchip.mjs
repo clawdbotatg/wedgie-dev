@@ -753,7 +753,8 @@ print("T17", os.stat("/saves/slhdsasafe/sig.bin")[6])
   check(/^pq_lock True .*\[\[192\]\] b'\\x07' True True True/.test(T(3)), `yes: the lifecycle goes to 07, the change rule was the closing one already, the same key after (${T(3)})`);
   check(/chip: refused/.test(T(4)) && /chip: refused/.test(T(5)), `locked: a new secret is refused, and so is making it readable (${T(4)}; ${T(5)})`);
   check(/^pq_lock True \[\]/.test(T(6)), `asked again: already locked, no question (${T(6)})`);
-  check(/^error \[\] b'\\x01'/.test(T(7)), `the saved key isn't the chip's: an error, no question, not locked (${T(7)})`);
+  // it asks first: the chip derives nothing before the hold (the app's audit, A12). Then an error, and not locked
+  check(/^error \[\('Lock the key\?', 'hold 3 seconds', 3000\)\] b'\\x01'/.test(T(7)), `the saved key isn't the chip's: it asks, then an error, not locked (${T(7)})`);
   check(/^raised no secret of this app's in the chip b'\\x01'/.test(T(8)), `bytes this app didn't set up as its secret are never locked (${T(8)})`);
   check(/^pq_key True b'\\x07' b'\\xff' .* True True/.test(T(9)), `a new key: made, read never, locked at once, the same key after (${T(9)})`);
   check(/^pq_lock \[\[211\], \[192\]\] b'\\x07' True/.test(T(11)), `a secret whose deriving would close at the lock: opened first, then locked, the same key after (${T(11)})`);
