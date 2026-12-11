@@ -63,5 +63,20 @@ aa2f26a4d20b5bfab8968dffb91067b47d92fc10849a19d4afcdc35dc24c9941  safe_sim.mpy
 @app  {"mod":"secret","name":"Secrets","entry":"run","usb":true,"chipuse":true,"files":["secret.py","secret_box.py"]}
 ca324e0a4598275f90d016e04322efea2c4c9b47a8602a143ce6524fc57adb95  secret.py
 0dab883dbbf4b484759911880face307a66e1226474a95d47a29bc723972cab1  secret_box.py
+@app  {"mod":"slhdsasafe","name":"SLH-DSA Safe","entry":"run","usb":true,"chipuse":true,"files":["slhdsasafe.mpy","slhdsasafe_addr.mpy","slhdsasafe_read.mpy","slhdsasafe_7730.mpy","slhdsasafe_8362.mpy","slhdsasafe_book.mpy","slhdsasafe_wire.mpy","slhdsasafe_roots.py","slhdsasafe_icons.py","slhdsasafe_icons.bin","slhdsasafe_blockie.py","slhdsasafe_keccak.py","slhdsasafe_key.mpy","slhdsasafe_slh.mpy"]}
+ed12250c8c1fcf8b667a4282f3bb6fe7b42bee40915934d2869a556ad6d955e2  slhdsasafe.mpy
+7d527bab92a2ba04c3e4fba75180908d12f82155a18b848ad35682c1ccf30998  slhdsasafe_addr.mpy
+1161bdf78dc1d6b213bf9f55be07d7b5871d85cf1a46c66e40995870651e92e7  slhdsasafe_read.mpy
+7d87eb8d8cd0a0c8d4d6715fca641cbe274b3c7e499306068a660e2805a03591  slhdsasafe_7730.mpy
+6aa17ef13a4e5bc8fdcf57e71f545a044ac60362e0a8fff224a4f0f9b11646c6  slhdsasafe_8362.mpy
+783c70c99ad0f1226171dcba7d5d3fcdc7b900d555a5fb77f6672ee886ae3d38  slhdsasafe_book.mpy
+39da051979c4128a55a9b91ad040bff8a86a941bf4b2f2e804c039c1a6c74915  slhdsasafe_wire.mpy
+080c61260d60b14301a1e06b254e488ad132e3000ae150cecb303385e121619a  slhdsasafe_roots.py
+3746ff54b0853d0bbf31c2e2859238a601941d45b57bad08ce7f456aef6e0130  slhdsasafe_icons.py
+5103284e98ba1298532b0b5a1f9bb74d1882544795678726c88dda69f63cc012  slhdsasafe_icons.bin
+a505a613616ebec1c5feb9a8765c34db0c125ae8bffaaf52d0a18e85360a6a48  slhdsasafe_blockie.py
+f5465cbfa72b6ea201d7993d09d0c4c163cf40fa1313f7938204bc32c12c94f5  slhdsasafe_keccak.py
+5aebc427c116ac87edea402400e58ea42e1e5840d45582da5534cf5d401ff8c9  slhdsasafe_key.mpy
+16c73cfd1336ed9cb3a4b575653fb030a731f59b4676186eca2412d778a75ae4  slhdsasafe_slh.mpy
 @app  {"mod":"welcome","name":"Welcome","entry":"run","chipuse":true,"files":["welcome.py"]}
 5178bde1e2c81e1c14f11630911499f7cfd202306e880588de6d6c23bfed0280  welcome.py

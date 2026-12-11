@@ -1,0 +1,45 @@
+{
+  "apps": [
+    {
+      "mod": "slhdsasafe",
+      "name": "SLH-DSA Safe",
+      "about": "A test: sign Safe transactions with a post-quantum key on the NIST standard (SLH-DSA). Small money only. wedgie.dev/slhdsasafe",
+      "files": [
+        "slhdsasafe.mpy",
+        "slhdsasafe_addr.mpy",
+        "slhdsasafe_read.mpy",
+        "slhdsasafe_7730.mpy",
+        "slhdsasafe_8362.mpy",
+        "slhdsasafe_book.mpy",
+        "slhdsasafe_wire.mpy",
+        "slhdsasafe_roots.py",
+        "slhdsasafe_icons.py",
+        "slhdsasafe_icons.bin",
+        "slhdsasafe_blockie.py",
+        "slhdsasafe_keccak.py",
+        "slhdsasafe_key.mpy",
+        "slhdsasafe_slh.mpy"
+      ],
+      "version": "1",
+      "entry": "run",
+      "fw": "0.3.92",
+      "usb": true,
+      "chip": "OPTIGA Trust M",
+      "label": "#1a1b1a",
+      "icon": [
+        "............",
+        ".kkkkkkkkkk.",
+        ".kggggggggk.",
+        ".kg......gk.",
+        ".kg.kkkk.gk.",
+        ".kg.kwwk.gk.",
+        ".kg.kwwk.gk.",
+        ".kg.kkkk.gk.",
+        ".kg......gk.",
+        ".kggggggggk.",
+        ".kkkkkkkkkk.",
+        "..kk....kk.."
+      ]
+    }
+  ]
+}

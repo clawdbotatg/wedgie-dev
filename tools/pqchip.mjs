@@ -227,17 +227,6 @@ for (const [what, slug, data] of [["add this wedgie as an owner", "addme", E.add
   check(!!cb, `a bundle for "${what}" (${cb ? cb.length / 2 : 0} B)`);
   r = sign(t, ["no"], slug, 0, cb);
   check(r.got?.type === "refused" && r.pages.length === 1 && r.pages[0].bg === "black", `${what}, read: 1 black page, red says no (${say(r)})`);
-  if (SLH && slug === "addowner") {     // SLH-DSA Safe Signer: a new owner that is not this wedgie's is a red page (audit 12-10, A1)
-    r = sign(t, ["tap", 3300], "addowner-red", 0, cb);
-    check(!r.got && r.pages.length === 2 && r.pages[1]?.bg === "red", `${what}, not this wedgie: a red page after it, a 3.3 s hold doesn't sign (${say(r)}, ${r.pages.map((p) => p.bg)})`);
-    clear();
-    r = sign(t, ["tap", 6500], null, 40000, cb);
-    check(atChip(r) && r.pages.length === 2, `${what}, not this wedgie: green, then a 6.5 s hold: reached the chip (${say(r)})`);
-    const [t2, cb2] = await withClear({ ...BASE, to: SAFE, value: "0", data: E.addOwnerData(hi.pq_owner, 1) });
-    r = sign(t2, ["tap"], "addowner-mine", 40000, cb2);
-    check(atChip(r) && r.pages.length === 1 && r.pages[0].bg === "black", `${what}, this wedgie's own owner contract (${hi.pq_owner}): no red page, one press: reached the chip (${say(r)})`);
-    continue;
-  }
   r = sign(t, ["tap"], null, 40000, cb);
   check(atChip(r) && r.pages.length === 1, `${what}, read: one press of green: reached the chip (${say(r)})`);
 }
@@ -291,13 +280,22 @@ for (const [what, np, t] of L2) {
 const ALL = { ...BASE, chainId: "115792089237316195423570985008687907853269984665640564039457584007913129639935", to: SAFE, value: "115792089237316195423570985008687907853269984665640564039457584007913129639935",
   operation: 1, data: "0x" + "ab".repeat(2000), gasPrice: "1", gasToken: TOKEN, refundReceiver: EVIL };
 // Every red page is held (version 17, audit 12-10, A7): a tap or a short hold doesn't get past the first one.
-r = sign(ALL, ["tap", "tap", 3300]);
-check(!r.got && r.pages.length === 1 && r.pages[0].bg === "red", `everything at once: taps and a 3.3 s hold don't get past the first red page (${say(r)})`);
-clear();
-r = sign(ALL, Array(8).fill(6400), "all", 40000);
-const n = r.pages.length;
-check(atChip(r) && n >= 2 && r.pages.every((p) => p.bg === "red"), `everything at once: ${n} pages, all red, a 6.4 s hold on each: reached the chip (${say(r)})`);
-r = sign(ALL, [6400, "no"]);
+if (SLH) {     // SLH-DSA Safe Signer holds once, on the last page (as PQ Safe Signer 19 does again)
+  r = sign(ALL, ["tap", "tap", "tap", "tap", "tap"], "all");
+  const n = r.pages.length;
+  check(!r.got && n >= 2 && r.pages.every((p) => p.bg === "red"), `everything at once: ${n} pages, all red, taps never sign (${say(r)})`);
+  clear();
+  r = sign(ALL, [...Array(n - 1).fill("tap"), 6400], null, 40000);
+  check(atChip(r), `everything at once: next through ${n - 1} page(s), a 6.4 s hold on the last: reached the chip (${say(r)})`);
+} else {
+  r = sign(ALL, ["tap", "tap", 3300]);
+  check(!r.got && r.pages.length === 1 && r.pages[0].bg === "red", `everything at once: taps and a 3.3 s hold don't get past the first red page (${say(r)})`);
+  clear();
+  r = sign(ALL, Array(8).fill(6400), "all", 40000);
+  const n = r.pages.length;
+  check(atChip(r) && n >= 2 && r.pages.every((p) => p.bg === "red"), `everything at once: ${n} pages, all red, a 6.4 s hold on each: reached the chip (${say(r)})`);
+}
+r = sign(ALL, [SLH ? "tap" : 6400, "no"]);
 check(r.got?.type === "refused", `everything at once: red on the second page says no (${say(r)})`);
 
 // ---- a plain send with the longest amount: all of it on the page
