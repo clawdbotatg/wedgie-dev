@@ -20,7 +20,7 @@
         "pqsafe_key.mpy",
         "pqsafe_lsp.mpy"
       ],
-      "version": "20",
+      "version": "21",
       "entry": "run",
       "fw": "0.3.85",
       "usb": true,

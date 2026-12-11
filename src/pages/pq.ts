@@ -36,7 +36,7 @@ const PAGE = `
 <p>A big enough quantum computer could work out a wedgie's key from any signature it has made. None can today. A Safe should outlast the day one can. This is how we plan to get there.</p>
 
 <h2>Live now</h2>
-<p><a href="/pqsafe">wedgie.dev/pqsafe</a> makes a Safe on Ethereum or Base that needs two signatures from your wedgie. It needs firmware 0.3.92 and PQ Safe Signer 20. The key is made on the wedgie: it asks, you press green.</p>
+<p><a href="/pqsafe">wedgie.dev/pqsafe</a> makes a Safe on Ethereum or Base that needs two signatures from your wedgie. It needs firmware 0.3.92 and PQ Safe Signer 21. The key is made on the wedgie: it asks, you press green.</p>
 <ul>
   <li><b>A post-quantum signature:</b> ${out(EF, "leanSPHINCS")}, the Ethereum Foundation's. 5,646 bytes, hashes only (keccak256). The scheme is proven secure in Lean.</li>
   <li><b>A P-256 signature</b> from the secure chip, the kind a passkey makes.</li>
