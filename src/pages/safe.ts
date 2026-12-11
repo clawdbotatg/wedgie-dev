@@ -2294,15 +2294,27 @@ export function safe(main: HTMLElement) {
     if (box.hidden) return;
     if (!document.getElementById("n-to")) {      // built once per open: keep what's typed across repaints
       box.innerHTML = `<h2>Send</h2>
-        <div class="sx-amount"><input id="n-amt" placeholder="0" inputmode="decimal" autocomplete="off"><button class="sx-tokbtn" id="n-tokbtn" type="button" aria-haspopup="listbox"></button><select id="n-tok" hidden></select>
+        <div class="sx-amount"><span class="sx-cur" id="n-cur" hidden>$</span><input id="n-amt" placeholder="0" inputmode="decimal" autocomplete="off"><button class="sx-tokbtn" id="n-tokbtn" type="button" aria-haspopup="listbox"></button><select id="n-tok" hidden></select>
           <ul class="sx-assets sx-toklist" id="n-toklist" role="listbox" hidden></ul></div>
-        <p class="sx-row sx-under"><span class="fine" id="n-usd"></span><span class="sx-end"><span class="fine" id="n-has"></span> <button class="btn btn-sm" id="n-max" type="button">Max</button></span></p>
+        <p class="sx-row sx-under"><button class="fine sx-swap" id="n-usd" type="button"></button><span class="sx-end"><span class="fine" id="n-has"></span> <button class="btn btn-sm" id="n-max" type="button">Max</button></span></p>
         <p class="sx-label">To</p><p>${addressInput("n-to", "0x… or ENS name")}</p>
         <details class="sx-more"><summary>Contract call data</summary><p><input id="n-data" class="sx-mono" placeholder="0x…" spellcheck="false" autocomplete="off"></p><p class="fine">Only with ${esc(nat(chain))}. Leave it empty to just send.</p></details>
         <div class="sx-review" id="n-review" hidden></div>
         <p class="sx-row" id="n-btns"></p>`;
       // all of it: the Safe pays no gas itself (the wallet that executes does), so the whole balance can go
-      $("n-max").onclick = () => { const a = picked(); ($("n-amt") as HTMLInputElement).value = E.fmt(a.balance, a.decimals, a.decimals); review(); };
+      // Max in dollars: the box shows the dollars, the whole balance goes (maxed), not the rounded dollars' worth.
+      $("n-max").onclick = () => { const a = picked(); maxed = a.balance; ($("n-amt") as HTMLInputElement).value = inUsd(a) ? (Number(a.balance) / 10 ** a.decimals * a.price!).toFixed(2) : E.fmt(a.balance, a.decimals, a.decimals); review(); };
+      $("n-amt").addEventListener("input", () => { maxed = null; });
+      // the line under the box: tap it to type the other one (dollars or the coin)
+      $("n-usd").onclick = () => {
+        const a = picked(), box = $("n-amt") as HTMLInputElement;
+        if (!swaps(a)) return;
+        let n = 0n; try { n = typed(a, box.value.trim()); } catch {}
+        typeCoin = !typeCoin;
+        box.value = !n ? "" : inUsd(a) ? (Number(n) / 10 ** a.decimals * a.price!).toFixed(2) : E.fmt(n, a.decimals, a.decimals);
+        if (n !== a.balance) maxed = null;
+        box.focus(); review();
+      };
       for (const id of ["n-amt", "n-tok", "n-data"]) $(id).addEventListener("input", review);
       $("n-to").addEventListener("input", review);
       box.addEventListener("address", review);
@@ -2313,7 +2325,7 @@ export function safe(main: HTMLElement) {
         const b = (e.target as HTMLElement).closest<HTMLElement>("[data-pick]");
         if (!b) return;
         const sel = $("n-tok") as HTMLSelectElement;
-        sel.value = b.dataset.pick!; list.hidden = true; paintTok(); review();
+        sel.value = b.dataset.pick!; list.hidden = true; maxed = null; paintTok(); review();
       };
       box.addEventListener("click", (e) => { if (!(e.target as HTMLElement).closest("#n-toklist")) list.hidden = true; });
       requestAnimationFrame(() => ($("n-amt") as HTMLInputElement).focus());
@@ -2332,13 +2344,28 @@ export function safe(main: HTMLElement) {
     $("n-tokbtn").innerHTML = `<span class="sx-tok-on">${tokenBadge(a.symbol, a.logo)}${chainLogo(chain)}</span><b>${esc(a.symbol)}</b><span class="sx-caret">▾</span>`;
     $("n-toklist").innerHTML = list.map((x) => `<li><button class="sx-asset${x === a ? " sx-picked" : ""}" type="button" role="option" data-pick="${x.token || ""}">${assetInner(x)}</button></li>`).join("");
   }
+  // The amount is typed in dollars when the coin has a price (Austin, 12-11: "$2 of ETH", not 0.001), with the coin
+  // amount under it; a tap on that line swaps the two. A dollar coin (USDC) or a coin with no price: its own amount.
+  let typeCoin = false, maxed: bigint | null = null;      // maxed: Max was tapped, the whole balance goes
+  const swaps = (a: Asset) => a.price !== null && a.price > 0 && Math.abs(a.price - 1) > 0.02;
+  const inUsd = (a: Asset) => swaps(a) && !typeCoin;
+  /** What's in the amount box, in the coin's smallest unit. Dollars: six digits of the coin, never more than the Safe has by a rounding. */
+  function typed(a: Asset, amt: string): bigint {
+    if (maxed !== null) return maxed;
+    if (!inUsd(a)) return E.units(amt || "0", a.decimals);
+    if (!/^\d*\.?\d*$/.test(amt) || amt === ".") throw new Error(`${amt} isn't an amount.`);
+    const coins = Number(amt || "0") / a.price!;
+    if (!coins) return 0n;
+    const n = E.units(coins.toFixed(Math.max(0, Math.min(a.decimals, 5 - Math.floor(Math.log10(coins))))), a.decimals);
+    return n > a.balance && n - a.balance <= a.balance / 200n ? a.balance : n;
+  }
   /** What the inputs make, or why they don't make one yet. */
   function draft(): { t: E.SafeTx; what: string } {
-    const to = addressOf($("n-to") as HTMLInputElement) || ($("n-to") as HTMLInputElement).value.trim(), amt = ($("n-amt") as HTMLInputElement).value.trim() || "0";
+    const to = addressOf($("n-to") as HTMLInputElement) || ($("n-to") as HTMLInputElement).value.trim();
     const a = picked(), data = ($("n-data") as HTMLInputElement).value.trim() || "0x";
     if (!E.isAddress(to)) throw new Error("Who to? An address or an ENS name.");
     E.bytes(data);
-    const n = E.units(amt, a.decimals);
+    const n = typed(a, ($("n-amt") as HTMLInputElement).value.trim()), amt = E.fmt(n, a.decimals, a.decimals);
     if (n > a.balance) throw new Error(`The Safe has ${E.fmt(a.balance, a.decimals)} ${a.symbol}.`);
     if (a.token) {
       if (data !== "0x") throw new Error(`Data goes with ${nat(chain)}, not ${a.symbol}.`);
@@ -2351,8 +2378,11 @@ export function safe(main: HTMLElement) {
   function review() {
     const a = picked(), amt = ($("n-amt") as HTMLInputElement | null)?.value.trim() || "";
     $("n-has").textContent = `${E.fmt(a.balance, a.decimals, 4)} ${a.symbol}`;
-    let v = 0; try { v = Number(E.units(amt || "0", a.decimals)) / 10 ** a.decimals; } catch {}
-    $("n-usd").textContent = a.price !== null && v ? `≈ ${usd(v * a.price)}` : "";
+    let n = 0n; try { n = typed(a, amt); } catch {}
+    const v = Number(n) / 10 ** a.decimals, under = $("n-usd") as HTMLButtonElement;
+    $("n-cur").hidden = !inUsd(a);
+    under.textContent = inUsd(a) ? `${E.fmt(n, a.decimals, 8)} ${a.symbol} ⇅` : a.price !== null && (v || swaps(a)) ? `≈ ${usd(v * a.price)}${swaps(a) ? " ⇅" : ""}` : "";
+    under.disabled = !swaps(a);
     const box = $("n-review");
     try {
       const { t } = draft(), s = describe(t, ctx()), left = Math.max(0, info!.threshold - (wedgieOwns() ? ownedBy().length : 1));
