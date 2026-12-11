@@ -1,4 +1,4 @@
-# Copied from clawdbotatg/wedgie-safe de2611d (safe_blockie.py) by tools/sync.py. Don't edit here.
+# Copied from clawdbotatg/wedgie-safe 73fdb89 (safe_blockie.py) by tools/sync.py. Don't edit here.
 # Blockies: the 8x8 picture an address gets in wallets (ethereum-blockies, as Instant Wallet's `blo` draws it),
 # so an address can be checked at a glance against the one on the phone or computer. Same pattern and, on
 # firmware 0.3.36+, the same colors: each blockie takes 3 palette slots this app never draws with

@@ -1,4 +1,4 @@
-# Copied from clawdbotatg/wedgie-safe de2611d (safe_icons.py) by tools/sync.py. Don't edit here.
+# Copied from clawdbotatg/wedgie-safe 73fdb89 (safe_icons.py) by tools/sync.py. Don't edit here.
 # Safe Signer: pictures of the main tokens, beside their amounts. Only a token built into the app (TOKENS below,
 # matched by its address on its chain) or the chain's own ETH gets one, so no token can borrow USDC's picture by
 # naming itself USDC. pqsafe_icons.bin (made by tools/icons.py): per icon 24 px then 16 px, 4 bits a pixel.

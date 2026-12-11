@@ -219,7 +219,10 @@ const withClear = async (t) => [t, await Clear.bundle(hi.pq_clear, t.chainId, t)
   check(!r.got && r.pages[0]?.bg === "red", `the same with no bundle: a red page, a tap and a 3.3 s hold don't sign (${say(r)})`);
   clear();
 }
-for (const [what, slug, data] of [["add an owner", "addowner", E.addOwnerData(OWNER, 1)], ["remove an owner", "removeowner", E.removeOwnerData(E.SENTINEL, OWNER, 1)]]) {
+// A new owner (audit 12-10, A1). This wedgie's own owner contract: "THIS wedgie", one press. Anyone else's: a red
+// page after it, hold 6 s, alone or inside a batch. Version 15 and before took a stranger with one press.
+check(/^0x[0-9a-fA-F]{40}$/.test(hi.pq_owner || ""), `hello gives its owner contract (${hi.pq_owner})`);
+for (const [what, slug, data] of [["add this wedgie as an owner", "addme", E.addOwnerData(hi.pq_owner, 1)], ["remove an owner", "removeowner", E.removeOwnerData(E.SENTINEL, OWNER, 1)]]) {
   const [t, cb] = await withClear({ ...BASE, to: SAFE, value: "0", data });
   check(!!cb, `a bundle for "${what}" (${cb ? cb.length / 2 : 0} B)`);
   r = sign(t, ["no"], slug, 0, cb);
@@ -237,6 +240,20 @@ for (const [what, slug, data] of [["add an owner", "addowner", E.addOwnerData(OW
   }
   r = sign(t, ["tap"], null, 40000, cb);
   check(atChip(r) && r.pages.length === 1, `${what}, read: one press of green: reached the chip (${say(r)})`);
+}
+{
+  const { asSafeTx } = await import("clear-signing-safe-kit");
+  const b = asSafeTx([{ to: TO, value: 10n ** 15n, data: "0x" }, { to: SAFE, value: 0n, data: E.call("swapOwner(address,address,address)", [E.aword(E.SENTINEL), E.aword(hi.pq_owner), E.aword(OWNER)]) }]);
+  for (const [what, slug, tx] of [["add an owner that isn't this wedgie's", "addowner", { ...BASE, to: SAFE, value: "0", data: E.addOwnerData(OWNER, 1) }],
+    ["a batch that swaps this wedgie for someone else", "swapbatch", { ...BASE, to: b.to, value: String(b.value), data: b.data, operation: b.operation }]]) {
+    const [t, cb] = await withClear(tx);
+    r = sign(t, [...Array(8).fill("tap"), 3300], slug, 0, cb);
+    const np = r.pages.length;
+    check(!r.got && np >= 2 && r.pages[np - 1].bg === "red", `${what}: ${np} pages, the last red; taps and a 3.3 s hold don't sign (${say(r)})`);
+    clear();
+    r = sign(t, [...Array(np - 1).fill("tap"), 6400], null, 40000, cb);
+    check(atChip(r) && r.pages.length === np, `${what}: a 6.4 s hold on the last: reached the chip (${say(r)})`);
+  }
 }
 {     // a batch: a USDC send and an ETH send, one page each
   const calls = [{ to: USDC, value: 0n, data: E.call("transfer(address,uint256)", [E.aword(TO), E.word(1_000000n)]) }, { to: TO, value: 10n ** 15n, data: "0x" }];
@@ -273,13 +290,14 @@ for (const [what, np, t] of L2) {
 // ---- all of it at once, with the longest numbers there are: every page shown, nothing lost
 const ALL = { ...BASE, chainId: "115792089237316195423570985008687907853269984665640564039457584007913129639935", to: SAFE, value: "115792089237316195423570985008687907853269984665640564039457584007913129639935",
   operation: 1, data: "0x" + "ab".repeat(2000), gasPrice: "1", gasToken: TOKEN, refundReceiver: EVIL };
-r = sign(ALL, ["tap", "tap", "tap", "tap", "tap"], "all");
-const n = r.pages.length;
-check(!r.got && n >= 2 && r.pages.every((p) => p.bg === "red"), `everything at once: ${n} pages, all red, taps never sign (${say(r)})`);
+// Every red page is held (version 17, audit 12-10, A7): a tap or a short hold doesn't get past the first one.
+r = sign(ALL, ["tap", "tap", 3300]);
+check(!r.got && r.pages.length === 1 && r.pages[0].bg === "red", `everything at once: taps and a 3.3 s hold don't get past the first red page (${say(r)})`);
 clear();
-r = sign(ALL, [...Array(n - 1).fill("tap"), 6400], null, 40000);
-check(atChip(r), `everything at once: next through ${n - 1} page(s), a 6.4 s hold on the last: reached the chip (${say(r)})`);
-r = sign(ALL, ["tap", "no"]);
+r = sign(ALL, Array(8).fill(6400), "all", 40000);
+const n = r.pages.length;
+check(atChip(r) && n >= 2 && r.pages.every((p) => p.bg === "red"), `everything at once: ${n} pages, all red, a 6.4 s hold on each: reached the chip (${say(r)})`);
+r = sign(ALL, [6400, "no"]);
 check(r.got?.type === "refused", `everything at once: red on the second page says no (${say(r)})`);
 
 // ---- a plain send with the longest amount: all of it on the page
