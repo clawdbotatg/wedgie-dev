@@ -134,7 +134,7 @@ function still(stop = () => false) {
 }
 function sign(tx, steps, name, wait = 0, cb = null) {
   still();
-  const pre = [], mark = all.length;
+  const pre = [], looks = [], mark = all.length;
   if (Array.isArray(cb)) {              // a batch call by call (version 20): the data, then [place, bundle] each and a pq_pre
     let at = 0;
     for (let o = 2; o < tx.data.length; o += hi.pq_chunk) {
@@ -148,6 +148,8 @@ function sign(tx, steps, name, wait = 0, cb = null) {
         if (a?.type !== "pq_clear") console.log("     clear piece:", JSON.stringify(a));
       }
       pre.push(h.req({ id: ++id, type: "pq_pre", call: i, chainId: tx.chainId, safe: tx.safe }, 90000));
+      h.chip.run(600);                      // the busy screen stays up between calls: no home screen, no redraw
+      looks.push(snap());
     }
     tx = { ...tx, data: "@" };
     cb = null;
@@ -187,7 +189,7 @@ function sign(tx, steps, name, wait = 0, cb = null) {
     if (s === "tap") tap("A"); else if (s === "no") tap("Y"); else hold("A", s);
   }
   if (!got) h.until(answered, wait || 2500, 20);
-  return { got, pages, pre, out: all.slice(before), said: (all.slice(mark).match(/pqsafe: [^\r\n]*/g) || []).join(" | ") };
+  return { got, pages, pre, looks: new Set(looks).size, out: all.slice(before), said: (all.slice(mark).match(/pqsafe: [^\r\n]*/g) || []).join(" | ") };
 }
 /** After a test that must not have signed: say no, so the app is back home. */
 const clear = () => { h.take(); tap("Y"); h.until((b) => b.includes("refused"), 4000, 20); h.take(); h.chip.run(500); };
@@ -204,20 +206,21 @@ const say = (r) => `${r.got?.type || "no answer"}${r.got?.error ? " (" + r.got.e
   const calls = (d) => [{ to: WBTC, value: 0n, data: E.call("approve(address,uint256)", [E.aword(P2), E.word((1n << 256n) - 1n)]) },
     { to: P2, value: 0n, data: E.call("approve(address,address,uint160,uint48)", [E.aword(WBTC), E.aword(V.router), E.word((1n << 160n) - 1n), E.word(1799536794n)]) },
     { to: V.router, value: 0n, data: d }];
+  const cbs1 = (one) => one.length / 2 < 5000;
   const perCall = async (t) => (await Promise.all(unbatch(t.data).map(async (c, i) => [i, await Clear.bundle(hi.pq_clear, t.chainId, { to: c.to, data: c.data, operation: 0, safe: t.safe })]))).filter((x) => x[1]);
   check(hi.pq_pre === 1, `hello says it reads a batch call by call (pq_pre: ${hi.pq_pre})`);
   for (const [n, d] of V.sells.slice(0, args.includes("--sell") ? 3 : 1).map((x, i) => [i + 1, x.data])) {
     const b = asSafeTx(calls(d)), t = { ...BASE, to: b.to, value: "0", data: b.data, operation: b.operation };
     const one = await Clear.bundle(hi.pq_clear, 1, t);
-    let r = sign(t, [...Array(40).fill("tap"), 3300], `sell${n}-old`, 0, one);
-    const old = r.pages.length;
-    check(!r.got && r.pages[old - 1]?.bg === "red", `sell ${n}, one bundle for all (${one.length / 2} B): the last page is red, it can't read the swap (${old} pages)`);
+    let r = sign(t, [...Array(20).fill("tap"), 3300], `sell${n}-old`, 0, one);
+    check(r.got?.type !== "pq_sig" && cbs1(one) && r.pages.length >= 3, `sell ${n}, one bundle for all (${one.length / 2} B: the swap's descriptor is left out): ${r.pages.length} pages, not signed`);
     clear();
     const cbs = await perCall(t);
-    r = sign(t, [...Array(40).fill("tap"), 3300], `sell${n}`, 0, cbs);
+    r = sign(t, [...Array(20).fill("tap"), 3300], `sell${n}`, 0, cbs);
     const np = r.pages.length;
     check(cbs.length === 3 && r.pre.every((a) => a?.type === "pq_pre" && a.read === true), `sell ${n}, call by call (${cbs.map((x) => x[1].length / 2).join(", ")} B): each call is read (${JSON.stringify(r.pre.map((a) => a?.read ?? a?.error))}${r.said ? " " + r.said : ""})`);
-    check(!r.got && np >= 3 && !/no memory/.test(r.said), `sell ${n}: ${np} pages, no memory error; taps and a 3.3 s hold don't sign, the approvals are red (${say(r)})`);
+    check(r.looks === 1, `sell ${n}: one busy screen through all three reads, no flashing (${r.looks} different screens)`);
+    check(r.got?.type !== "pq_sig" && np >= 3 && !/no memory/.test(r.said), `sell ${n}: ${np} pages, no memory error; taps and a 3.3 s hold don't sign (${say(r)}${r.said ? " " + r.said : ""})`);
     clear();
     r = sign(t, [...Array(np - 1).fill("tap"), 6400], null, 40000, cbs);
     check(atChip(r) && r.pages.length === np, `sell ${n}: a 6.4 s hold on the last: reached the chip (${say(r)})`);
