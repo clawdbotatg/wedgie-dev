@@ -5,6 +5,11 @@ Push to main = deploy (Vercel). **Ship first, test after** (Austin, 10-27), for 
 push, then in the background `node tools/loadprobe.mjs` (site: every page on a phone, a firmware update from a
 background tab) or `node tools/sign.mjs --gate-only` (firmware/apps). A FAIL means it's live: patch it now.
 
+**Big changes go to staging first** (Austin, 12-12: "not push to production raw dog any more"): stage.wedgie.dev, the
+`stage` branch in its own worktree, deployed by hand (`node tools/stage.mjs deploy`), apps signed with
+`node tools/sign.mjs --stage`. **`stage` is never merged to `main` without Austin's word**; `main` is merged into
+`stage`. Small fixes still go straight to `main`. What counts as big, the switch (`isStage()`), the checks: `docs/STAGE.md`.
+
 **Clear signing:** read `../clear-descriptors/MAP.md` first (all the repos, the marks). A call no one can read gets a descriptor, never new code.
 **wedgie.dev/clear goes stale** with every Safe Signer release and every new clear-signing data tag: the gate fails (`test_docs`) until you redo it: `python3 -u tools/clear_gallery.py refresh ~/.wedgie-clear` in the background (minutes for new data, hours for new app code or firmware; keep that folder), then commit `public/clear/screens` and push. `docs/CLEAR-GALLERY.md`.
 

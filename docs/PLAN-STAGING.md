@@ -58,20 +58,26 @@ The site is half of it. A wedgie installs PQ Safe Signer from the shelf, and tha
 
 ## To do
 
-1. [ ] Ask the two open questions above.
-2. [ ] Staging branch in wedgie-dev, wedgie-pqsafe and wedgie-pq. Write "never merged to `main` without Austin's
-   word" into each repo's CLAUDE.md.
-3. [ ] A second Vercel project for the staging site, deploy by hand only. Check a push to the staging branch does
-   not deploy wedgie.dev.
-4. [ ] The one switch (the site's name). Move the post-quantum pages behind it.
-5. [ ] The staging version of PQ Safe Signer: only the staging site offers it. The emulator runs it there.
-6. [ ] The out-check: the wedgie's shared contracts have code and are verified on Etherscan on every network the
-   site lists. Copy `web/tools/pq-out-check.mts` from instant-wallet (branch `pq`).
-7. [ ] The update test on the emulator: old version, update, send.
-8. [ ] A page in `docs/` that says what staging is, how to deploy it and what has been tried with real money.
+Built 12-12 by the wedgie session: **`docs/STAGE.md` is what is true now.** This list is what is left.
+
+1. [x] The two open questions (answered 12-12: the signers stay on both sites; Austin sets up a staging wedgie).
+2. [x] Staging branch `stage` in wedgie-dev, wedgie-pqsafe and wedgie-pq, and the rule in each repo's CLAUDE.md.
+3. [x] A second Vercel project, `wedgie-stage`, with no GitHub link: `node tools/stage.mjs deploy`. Checked: the push
+   to `stage` and the deploy left wedgie.dev's front page byte for byte the same. Up at wedgie-stage.vercel.app;
+   stage.wedgie.dev waits for one DNS record at Route 53 (`stage  A  76.76.21.21`).
+4. [x] The one switch: `isStage()` in `src/stage.ts`, `STAGE` in `api/_shop.ts`. The post-quantum pages are
+   not moved behind it: Austin, 12-12, all three signers stay on both sites.
+5. [x] The staging lane for apps: the `stage` branch's shelf, `node tools/sign.mjs --stage` (wedgie.dev's serial,
+   never above it, so a wedgie can go back). The virtual wedgie on the staging site runs it. Never used yet:
+   nothing differs from wedgie.dev.
+6. [x] The out-check: `node tools/pq-out-check.mjs` (the verifier and SphincsSafeFactory, every network /pqsafe
+   lists, code hash and Etherscan). Passes for build 1.
+7. [x] The update test: `node tools/stageprobe.mjs` (wedgie.dev's version, staging's, back). [ ] It stops at "the
+   wedgie runs it": the send after is not in it.
+8. [x] `docs/STAGE.md`.
 9. [ ] **First use: build 2.** `docs/PLAN-PQ-BUILD-2.md` goes out through staging, start to finish.
-10. [ ] Tell the Instant Wallet session when `stage.wedgie.dev` is up: the wallet's staging site should talk to
-    the staging wedgie, and instantwallet.io to the live one.
+10. [ ] Tell the Instant Wallet session that staging is up (and when stage.wedgie.dev answers): the wallet's
+    staging site should talk to the staging wedgie, and instantwallet.io to the live one.
 
 ## Read
 
