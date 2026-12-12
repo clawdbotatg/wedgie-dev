@@ -2,10 +2,11 @@
 // directly, so a missed webhook only delays the "paid" until the buyer looks.)
 // Stripe dashboard -> Developers -> Webhooks: https://wedgie.dev/api/stripe, events
 // checkout.session.completed and checkout.session.async_payment_succeeded; its secret is STRIPE_WEBHOOK_SECRET.
-import { db, env, hmac, same, json, oops, markPaid, siteOf } from "./_shop.js";
+import { db, env, hmac, same, json, oops, markPaid, siteOf , STAGE, stageOff } from "./_shop.js";
 import { mailPaid } from "./_mail.js";
 
 export async function POST(req: Request) {
+  if (STAGE) return stageOff();
   const raw = await req.text();
   const sig = req.headers.get("stripe-signature") || "";
   const t = /(?:^|,)t=(\d+)/.exec(sig)?.[1];

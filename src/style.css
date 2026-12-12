@@ -92,6 +92,10 @@ html.ready #app { opacity: 1; }
 .vtag { display: inline-block; margin-left: 8px; vertical-align: middle; font-weight: 900; font-size: 13px; letter-spacing: .08em; text-transform: uppercase;
   color: #fff; background: #2b2c2e; padding: 4px 10px; border-radius: 999px; text-decoration: none; }
 .vtag[hidden] { display: none; }
+/* The staging site (src/stage.ts, docs/STAGE.md): a tag by the name and one line under the header, on every page. */
+.stage-tag { margin-left: 0; background: #e3312c; }
+.stage-bar { margin: 0; padding: 8px 22px; text-align: center; font-size: 15px; font-weight: 700; color: #fff; background: #2b2c2e; }
+.stage-bar a { color: #fff; }
 .kicker { display: inline-block; font-weight: 900; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--mint-d); margin-bottom: 10px; }
 
 /* ---- layout ---- */

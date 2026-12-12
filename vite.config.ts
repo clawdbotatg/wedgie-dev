@@ -156,6 +156,9 @@ function pages(): Plugin {
       if (!existsSync(dir + "/index.html")) return;
       const home = readFileSync(dir + "/index.html", "utf8");
       for (const [path, pg] of Object.entries(PAGES)) writeFileSync(`${dir}/${path.replace("/", "-")}.html`, pageHtml(home, path, pg));
+      // Which commit is up (tools/stage.mjs reads it; docs/STAGE.md). stage: the staging project's build.
+      writeFileSync(`${dir}/version.json`, JSON.stringify({ commit: process.env.WEDGIE_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA || "",
+        stage: process.env.VITE_STAGE === "1" }) + "\n");
     },
   };
 }

@@ -30,6 +30,7 @@ import { telegram } from "./pages/telegram";
 import { sandbox } from "./pages/sandbox";
 import { atomic } from "./pages/atomic";
 import { ATOMIC_ON } from "./shop/catalog";
+import { isStage, LIVE } from "./stage";
 
 // safe.wedgie.eth (the IPFS copy): its front page is /safe
 if (location.hostname.startsWith("safe.") && location.pathname === "/") history.replaceState(null, "", "/safe" + location.hash);
@@ -60,24 +61,31 @@ const onEmu = path === "/virtual" || path === "/emu";   // /emu: its old name
 if (path === "/emu") history.replaceState(null, "", "/virtual" + location.search);
 // Each page its own tab title (the first path part; /order/<id> is an order, /safe/<x> a Safe).
 const title = TITLES[path.split("/")[1] || ""];
-if (title) document.title = `${title} · wedgie.dev`;
+// The staging site (docs/STAGE.md): it says so on every page, and its shop is the real site's.
+const stage = isStage();
+if (stage) document.documentElement.classList.add("stage");
+if (title) document.title = `${title} · ${stage ? "stage." : ""}wedgie.dev`;
+else if (stage) document.title = "stage.wedgie.dev";
+const shop = stage ? LIVE : "";              // where /order lives: this site, or wedgie.dev from staging
+if (stage && (onOrder || onTelegram)) location.replace(LIVE + location.pathname + location.search + location.hash);   // staging has no shop (api/_shop.ts STAGE)
 const signedIn = !!session();
 
 const app = document.getElementById("app")!;
 app.innerHTML = `
 <header class="top">
-  <a class="brand" href="/"><img src="/img/sticker.webp" alt="" width="46" height="35"><span class="tag">wedgie.dev</span></a>
+  <a class="brand" href="/"><img src="/img/sticker.webp" alt="" width="46" height="35"><span class="tag">wedgie.dev</span></a>${stage ? `<a class="vtag stage-tag" href="#stage-bar">Staging</a>` : ""}
   <a class="skill-link" href="/skill.md" target="_blank">skill.md</a>
-  ${signedIn ? `<a class="orders-btn${path === "/orders" ? " here" : ""}" href="/orders" aria-label="Your orders"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z M3 7.5 12 12l9-4.5 M12 12v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span class="lbl">Orders</span></a>`
+  ${stage ? "" : signedIn ? `<a class="orders-btn${path === "/orders" ? " here" : ""}" href="/orders" aria-label="Your orders"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z M3 7.5 12 12l9-4.5 M12 12v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span class="lbl">Orders</span></a>`
     : `<a class="orders-btn signin-btn" href="/signin">Sign in</a>`}
   <span class="top-safes" id="top-safes" hidden></span>
   <a class="connect-btn${onConnect ? " here" : ""}" id="connect-btn" href="/connect"><span class="led"></span><span class="lbl">Connect</span><b class="n"></b></a>
 </header>
+${stage ? `<p class="stage-bar" id="stage-bar">This is the staging site: new things are tried here first. Real wedgies, real money. The real site is <a href="${LIVE}${path}">wedgie.dev</a>.</p>` : ""}
 <main id="top"></main>
 <footer class="foot">
   <div class="band small" aria-hidden="true"><i></i><i></i><i></i></div>
   <p>Hardware, case, firmware, and this site are MIT licensed. Build it, fork it, sell it.</p>
-  ${path === "/order" ? "" : `<p><a class="btn btn-green" id="foot-order" href="/order">Order a wedgie →</a></p>`}
+  ${path === "/order" ? "" : `<p><a class="btn btn-green" id="foot-order" href="${shop}/order">Order a wedgie →</a></p>`}
   <p><a class="btn btn-sm" href="https://github.com/clawdbotatg/wedgie-dev" target="_blank" rel="noopener">Code on GitHub →</a></p>
   <p class="fine">Made by <a href="https://x.com/austingriffith" target="_blank" rel="noopener">Austin Griffith</a> and Gus Griffith.</p>
   <p class="fine">Sold by BuidlGuidl DAO LLC · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:wedgie@buidlguidl.com">wedgie@buidlguidl.com</a></p>

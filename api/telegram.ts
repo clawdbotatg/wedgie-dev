@@ -6,7 +6,7 @@
 // Env: TELEGRAM_GATE_BOT_TOKEN, TELEGRAM_GATE_SECRET (shared with the bot), TELEGRAM_GATE_CHAT, SHOP_DATABASE_URL.
 import { neon } from "@neondatabase/serverless";
 import { checkProof } from "./_prove.js";
-import { env, json, oops, crossSite, hmac, same } from "./_shop.js";
+import { env, json, oops, crossSite, hmac, same , STAGE, stageOff } from "./_shop.js";
 
 // What the wedgie shows and signs, with the bot's link token as the code: a proof is good for one account, one hour.
 const TEXT = "Join Telegram";
@@ -36,6 +36,7 @@ async function who(t: string) {
 }
 
 export async function GET(req: Request) {
+  if (STAGE) return stageOff();
   const auth = req.headers.get("authorization") || "";
   if (!env("TELEGRAM_GATE_SECRET") || !same(auth, `Bearer ${env("TELEGRAM_GATE_SECRET")}`)) return oops("No.", 403);
   const id = new URL(req.url).searchParams.get("member") || "";
@@ -45,6 +46,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (STAGE) return stageOff();
   if (crossSite(req)) return oops("Not from wedgie.dev.", 403);
   let body: any;
   try { body = await req.json(); } catch { return oops("Bad request."); }

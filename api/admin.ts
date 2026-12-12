@@ -19,7 +19,7 @@
 // holds their price (older empty ones settle when their buyer opens the order page), and deletes what's done with: shipped or canceled orders and
 // unpaid or expired ones with nothing sent, 30 days on (a shipped box that never shows as delivered: 60 days, its
 // sealed address with it). GET ?stock=1: just the stock counts, {left: {wedgie, kit, atomic, atomickit}}.
-import { db, env, json, oops, same, settleDeposit, stockLeft, STOCK_ROW, endCard, type Order, crossSite, siteOf } from "./_shop.js";
+import { db, env, json, oops, same, settleDeposit, stockLeft, STOCK_ROW, endCard, type Order, crossSite, siteOf , STAGE, stageOff } from "./_shop.js";
 import type { Item } from "../src/shop/catalog.js";
 import { unlock, shippedMail, mailPaid, sendAlerts } from "./_mail.js";
 
@@ -29,6 +29,7 @@ const allowed = (req: Request) => {
 };
 
 export async function GET(req: Request) {
+  if (STAGE) return stageOff();
   if (!allowed(req)) return oops("no", 401);
   const sql = await db();
   const q = new URL(req.url).searchParams;
@@ -71,6 +72,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (STAGE) return stageOff();
   if (crossSite(req)) return oops("Not from wedgie.dev.", 403);
   if (!allowed(req)) return oops("no", 401);
   let b: any;

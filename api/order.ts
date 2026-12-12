@@ -13,11 +13,12 @@ import { PAY_CHAINS, ITEM_KEYS, FOR_SALE, boxes, noAbroad, cartOk, cartLines, ty
 import { depositOf } from "../src/shop/deposits.js";
 import { EMAIL, emailHash, lock, tokenOf, mailPaid } from "./_mail.js";
 import { cvOpen, cvCost, cvBalance, cvSigned, cvSpend, cvClaimed, cvAlarm, fmtCv } from "./_cv.js";
-import { db, env, json, oops, randomHex, sha256, same, publicView, checkout, session, markPaid, endCard, usdcPaid, usdcFind, settleDeposit, extraNow, expireOld, late, rpc, ipOf, tooMany, stockLeft, short, oversold, type Order, crossSite, siteOf } from "./_shop.js";
+import { db, env, json, oops, randomHex, sha256, same, publicView, checkout, session, markPaid, endCard, usdcPaid, usdcFind, settleDeposit, extraNow, expireOld, late, rpc, ipOf, tooMany, stockLeft, short, oversold, type Order, crossSite, siteOf , STAGE, stageOff } from "./_shop.js";
 
 const open = () => ({ card: !!env("STRIPE_SECRET_KEY"), usdc: !!env("SHOP_PAY_TO"), chains: Object.keys(PAY_CHAINS).map(Number).filter((c) => env("SHOP_RPC_" + c)) });
 
 export async function GET(req: Request) {
+  if (STAGE) return stageOff();
   const sql = env("SHOP_DATABASE_URL") ? await db() : null;
   const extra = sql ? await extraNow(sql).catch(() => -1) : 0;
   const l = sql ? await stockLeft(sql).catch(() => null) : null;
@@ -36,6 +37,7 @@ async function cvView(sql: Awaited<ReturnType<typeof db>> | null, w: string | nu
 }
 
 export async function POST(req: Request) {
+  if (STAGE) return stageOff();
   if (crossSite(req)) return oops("Not from wedgie.dev.", 403);
   let b: any;
   try { b = await req.json(); } catch { return oops("Bad request."); }

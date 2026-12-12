@@ -9,6 +9,9 @@
 // The keys (firmware/wedgie.py RELEASE_KEYS) can't be copied: 0 is this Mac's Secure Enclave (Touch ID;
 // ~/.wedgie/sekey + release-se.key, tools/sekey.swift), 1 the YubiKey (PIN + touch, tools/yksign.py).
 // Either signs:  node tools/sign.mjs  (the Mac)   node tools/sign.mjs --yubikey
+//   node tools/sign.mjs --stage    on the `stage` branch only (docs/STAGE.md): signs with the serial wedgie.dev has
+//                              now, not one more. A wedgie takes an equal serial, so one that tried staging goes
+//                              back to wedgie.dev, and a staging list stops working once wedgie.dev signs again.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { createPublicKey, verify } from "node:crypto";
 import { homedir } from "node:os";
@@ -17,6 +20,7 @@ import { spawnSync } from "node:child_process";
 import { releaseText, appsText, root, signedSerial } from "./release.mjs";
 
 const yk = process.argv.includes("--yubikey");
+const stage = process.argv.includes("--stage");
 const se = join(homedir(), ".wedgie"), seKey = join(se, "release-se.key");
 if (!yk && !existsSync(seKey)) { console.error(`sign: no ${seKey} on this Mac. Sign on the Mac that made it, or with --yubikey`); process.exit(1); }
 const keys = [...readFileSync(join(root, "firmware/wedgie.py"), "utf8").matchAll(/\("([0-9a-f]{64})", "([0-9a-f]{64})"\)/g)].map((m) => [m[1], m[2]]);
@@ -45,7 +49,20 @@ else if (spawnSync("git", ["merge-base", "--is-ancestor", "origin/main", "HEAD"]
 // releaseText refuses one with no source, and a file with a MicroPython module's name). The rest of the gate is after.
 const mpy = spawnSync("uv", ["run", "-q", "--with", "mpy-cross==1.29.0.post2", "python3", join(root, "tools/mpy.py"), "--check"], { cwd: root, encoding: "utf8" });
 if (mpy.status !== 0) { console.error(`not signed: ${(mpy.stderr || mpy.stdout || "tools/mpy.py --check failed").trim()}`); process.exit(1); }
-const text = releaseText(signedSerial() + 1);     // one more every signing: wedgies refuse a lower one (job.py)
+// Staging never signs above wedgie.dev (docs/STAGE.md): a serial of its own would lock a wedgie that tried it out
+// of wedgie.dev until the next release there.
+const branch = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
+if ((branch === "stage") !== stage) {
+  console.error(stage ? `not signed: --stage is for the stage branch, this is ${branch}` : "not signed: this is the stage branch. node tools/sign.mjs --stage");
+  process.exit(1);
+}
+let live = 0;
+if (stage) {
+  const t = spawnSync("git", ["show", "origin/main:release/firmware.txt"], { cwd: root, encoding: "utf8" });
+  live = Number(((t.stdout || "").match(/^@serial  (\d+)$/m) || [])[1] || 0);
+  if (fetched.status !== 0 || t.status !== 0 || !live) { console.error("not signed: couldn't read wedgie.dev's serial from origin/main"); process.exit(1); }
+}
+const text = releaseText(stage ? live : signedSerial() + 1);     // one more every signing: wedgies refuse a lower one (job.py)
 const k = yk ? 1 : 0;
 const run = yk ? spawnSync("uv", ["run", "-q", "--with", "yubikey-manager", "python3", join(root, "tools/yksign.py")], { input: text, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] })
   : (console.log("Touch ID to sign"), spawnSync(join(se, "sekey"), ["sign", seKey], { input: text, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] }));

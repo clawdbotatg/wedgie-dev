@@ -15,6 +15,11 @@ export { boxes };
 declare const process: { env: Record<string, string | undefined> };
 export const env = (k: string) => process.env[k] || "";
 
+/** The staging site (docs/STAGE.md): its Vercel project sets WEDGIE_STAGE=1. It has its own database and no shop:
+ * no Stripe, no mail, no Telegram, no admin. The page's side: isStage() in src/stage.ts. */
+export const STAGE = process.env.WEDGIE_STAGE === "1";
+export const stageOff = () => new Response(JSON.stringify({ error: "This is the staging site. The shop is on wedgie.dev." }),
+  { status: 404, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 export const oops = (msg: string, status = 400) => json({ error: msg }, status);

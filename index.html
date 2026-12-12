@@ -8,6 +8,7 @@
 (function () {
   var h = location.hostname, p = location.pathname.replace(/\/+$/, ""), rest = location.search + location.hash;
   if ((h === "wedgie.dev" || h === "www.wedgie.dev") && p === "/code") location.replace("https://emu.wedgie.dev/code" + rest);
+  else if (h === "stage.wedgie.dev" && p === "/code") location.replace("https://emu.wedgie.dev/code" + rest);   // staging (docs/STAGE.md): the same wall
   else if (h === "emu.wedgie.dev" && p !== "/code") location.replace("https://wedgie.dev" + location.pathname + rest);
 })();
 </script>

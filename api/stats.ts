@@ -4,7 +4,7 @@
 // deleted 30 days on (counts row "shipped_gone"). delivered is all time the same way ("delivered_gone"). Prices in cents, surge = over list (catalog.ts extraAt).
 // Never an id, a cart, a tracking number or sealed text.
 import { ITEMS, ITEM_KEYS } from "../src/shop/catalog.js";
-import { db, env, same, stockLeft, extraNow } from "./_shop.js";
+import { db, env, same, stockLeft, extraNow , STAGE, stageOff } from "./_shop.js";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization", "Cache-Control": "no-store" };
 const out = (body: unknown, status = 200) =>
@@ -13,6 +13,7 @@ const out = (body: unknown, status = 200) =>
 export const OPTIONS = () => new Response(null, { status: 204, headers: cors });
 
 export async function GET(req: Request) {
+  if (STAGE) return stageOff();
   const t = env("SHOP_STATS_TOKEN");
   if (t.length < 32 || !same(req.headers.get("authorization") || "", "Bearer " + t)) return out({ error: "no" }, 401);
   const sql = await db();

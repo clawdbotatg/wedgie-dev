@@ -2,13 +2,14 @@
 //   POST {email}   a mail the next time the surge is gone, one more 2 weeks on (_mail.ts sendAlerts), then the row is deleted
 // Kept like a buyer's email: a keyed hash (one alert per email) and a locked copy, never in clear. IP_HOUR an hour
 // per IP (ipOf, a hash; wiped after a day).
-import { db, json, oops, env, ipOf, crossSite, extraNow } from "./_shop.js";
+import { db, json, oops, env, ipOf, crossSite, extraNow , STAGE, stageOff } from "./_shop.js";
 import { EMAIL, emailHash, lock } from "./_mail.js";
 import { ITEMS } from "../src/shop/catalog.js";
 
 const IP_HOUR = 5;
 
 export async function POST(req: Request) {
+  if (STAGE) return stageOff();
   if (crossSite(req)) return oops("Not from wedgie.dev.", 403);
   let b: any;
   try { b = await req.json(); } catch { return oops("Bad request."); }

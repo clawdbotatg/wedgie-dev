@@ -28,6 +28,21 @@
       ]
     },
     {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "(stage\\.wedgie\\.dev|wedgie-stage.*\\.vercel\\.app)"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
       "source": "/pqsafe(.*)",
       "headers": [
         {
@@ -214,11 +229,23 @@
   "rewrites": [
     {
       "source": "/p/s.js",
-      "destination": "https://plausible.io/js/pa-GRI3_psuxHr0QWIn2Harg.js"
+      "destination": "https://plausible.io/js/pa-GRI3_psuxHr0QWIn2Harg.js",
+      "missing": [
+        {
+          "type": "host",
+          "value": "(stage\\.wedgie\\.dev|wedgie-stage.*\\.vercel\\.app)"
+        }
+      ]
     },
     {
       "source": "/p/e",
-      "destination": "https://plausible.io/api/event"
+      "destination": "https://plausible.io/api/event",
+      "missing": [
+        {
+          "type": "host",
+          "value": "(stage\\.wedgie\\.dev|wedgie-stage.*\\.vercel\\.app)"
+        }
+      ]
     },
     {
       "source": "/favicon.ico",
