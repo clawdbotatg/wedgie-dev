@@ -13,7 +13,7 @@ post-quantum change lands there, gets used for real, and only then goes to insta
 
 | | Instant Wallet | The wedgie should |
 |---|---|---|
-| A staging site | pq.instantwallet.io, its own Vercel project (`instant-wallet-pq`) | Its own site and Vercel project. The name is Austin's call (see below). |
+| A staging site | pq.instantwallet.io, its own Vercel project (`instant-wallet-pq`). `stage.instantwallet.io` is being added (12-12). | `stage.wedgie.dev`, its own Vercel project. |
 | A staging branch | `pq`. Never merged to `main` without Austin's word. `main` is merged into it. | The same, here and in wedgie-pqsafe and wedgie-pq. |
 | Deploy | Not on push. By hand from the branch: `vercel deploy --prod`. | The same. A push to the staging branch must not touch wedgie.dev. |
 | One switch | `isPQ()`: true on the staging site's name only. New things are behind it. | One check on the site's name. Nothing new shows on wedgie.dev. |
@@ -49,13 +49,16 @@ The site is half of it. A wedgie installs PQ Safe Signer from the shelf, and tha
 
 ## Ask Austin first
 
-1. **The staging site's name.** `pq.wedgie.dev` would match the wallet's. Don't pick one without him.
+1. ~~The staging site's name.~~ Answered 12-12: **`stage.wedgie.dev`**. The wallet is getting `stage.instantwallet.io`
+   (set up in another session, for the real wallet), and Austin: "We need that for wedgie too." It needs a DNS
+   record for `stage` where wedgie.dev's DNS is kept, pointing at the Vercel project. If you have no login there,
+   give Austin the exact record to add.
 2. **Is `/pqsafe` on wedgie.dev frozen** at today's version until he moves staging over, or does it come down?
 3. **Who has a staging wedgie?** One board kept on the staging version, or any wedgie can switch.
 
 ## To do
 
-1. [ ] Ask the three questions above.
+1. [ ] Ask the two open questions above.
 2. [ ] Staging branch in wedgie-dev, wedgie-pqsafe and wedgie-pq. Write "never merged to `main` without Austin's
    word" into each repo's CLAUDE.md.
 3. [ ] A second Vercel project for the staging site, deploy by hand only. Check a push to the staging branch does
@@ -67,8 +70,8 @@ The site is half of it. A wedgie installs PQ Safe Signer from the shelf, and tha
 7. [ ] The update test on the emulator: old version, update, send.
 8. [ ] A page in `docs/` that says what staging is, how to deploy it and what has been tried with real money.
 9. [ ] **First use: build 2.** `docs/PLAN-PQ-BUILD-2.md` goes out through staging, start to finish.
-10. [ ] Tell the Instant Wallet session the staging site's name: pq.instantwallet.io should talk to the staging
-    wedgie, and instantwallet.io to the live one.
+10. [ ] Tell the Instant Wallet session when `stage.wedgie.dev` is up: the wallet's staging site should talk to
+    the staging wedgie, and instantwallet.io to the live one.
 
 ## Read
 
