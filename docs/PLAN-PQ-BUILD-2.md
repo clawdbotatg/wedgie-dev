@@ -3,6 +3,9 @@
 Written 2026-12-12 by the Instant Wallet session, for the wedgie session. Austin: "we can update wedgie from that
 repo, right, not us doing it? you write a plan and put it in their repo."
 
+**On hold (12-12).** Austin wants the wedgie to move once and never again: `docs/PLAN-PQ-MOVE-ONCE.md`. If he says go
+there, this plan is not done for the wedgie.
+
 **This goes out through staging first: `docs/PLAN-STAGING.md`.** Nothing here lands on wedgie.dev or on every
 wedgie until Austin moves it over.
 
