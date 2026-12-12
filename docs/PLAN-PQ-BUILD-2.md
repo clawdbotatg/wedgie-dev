@@ -3,6 +3,9 @@
 Written 2026-12-12 by the Instant Wallet session, for the wedgie session. Austin: "we can update wedgie from that
 repo, right, not us doing it? you write a plan and put it in their repo."
 
+**This goes out through staging first: `docs/PLAN-STAGING.md`.** Nothing here lands on wedgie.dev or on every
+wedgie until Austin moves it over.
+
 ## What changed
 
 The Ethereum Foundation changed their verifier once since we pinned it. Commit `28e21de` (their PR #67): a
