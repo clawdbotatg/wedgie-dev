@@ -81,7 +81,8 @@ async function deploy() {
   const live = serialOf(out("show", "origin/main:release/firmware.txt")), mine = serialOf(readFileSync(join(root, "release/firmware.txt"), "utf8"));
   if (mine > live) die(`deploy: stage's signed serial (${mine}) is above wedgie.dev's (${live}). Sign with: node tools/sign.mjs --stage`);
   const env = { ...process.env, VERCEL_ORG_ID: ORG, VERCEL_PROJECT_ID: PROJECT };
-  const d = spawnSync("vercel", ["deploy", "--prod", "--yes", "--build-env", `WEDGIE_COMMIT=${head}`, "--build-env", "VITE_STAGE=1"], { cwd: root, env, stdio: "inherit" });
+  // --archive: public/clear alone is 40,000 files, more than the CLI can list in one request
+  const d = spawnSync("vercel", ["deploy", "--prod", "--yes", "--archive=tgz", "--build-env", `WEDGIE_COMMIT=${head}`, "--build-env", "VITE_STAGE=1"], { cwd: root, env, stdio: "inherit" });
   if (d.status !== 0) die("deploy: failed. The last staging deploy is still up");
   const v = await up();
   if (!v || v.commit !== head || !v.stage) die(`deploy: went up, but ${v ? `${v.site} says commit ${v.commit.slice(0, 7) || "?"}` : "no staging address answers"}`);
