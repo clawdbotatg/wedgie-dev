@@ -51,7 +51,10 @@ for (const mod of mods) {
     if (asking) await emu.evaluate(() => window.wedgie.press("A", 250));
     await page.waitForTimeout(2500);
   }
-  check(on, `${c.name} ${c.version || ""}: a yes on the wedgie, and it runs it`);
+  // running, not only on it
+  await page.waitForFunction((s) => /running/.test(document.querySelector(s + " .cart-state")?.textContent || ""), slot, { timeout: 120000 }).catch(() => {});
+  const st = await state().catch(() => "");
+  check(on && /running/.test(st), `${c.name} ${c.version || ""}: a yes on the wedgie, and it runs it${/running/.test(st) ? "" : ` (the page says "${st || "nothing"}")`}`);
   const p2 = await ctx.newPage(), e2 = [];
   p2.on("pageerror", (e) => e2.push(e.message));
   await p2.goto(base + SIGNERS[mod], { waitUntil: "load" });

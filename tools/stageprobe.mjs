@@ -4,6 +4,7 @@
 //   2. the staging site then offers its own version: Update, a yes on the wedgie, and the wedgie runs it;
 //   3. back: wedgie.dev's version goes on again (Replace). A wedgie that tried staging is never stuck there.
 // With nothing different on staging, 2 and 3 have no update to offer and say so: the install still runs.
+// With other firmware on staging, 2 puts it on first and 3 is skipped: a wedgie never takes older firmware.
 // It does not sign: the signature after an update is the app's own test (tools/pqreal.mjs --app, tools/pqchip.mjs).
 //   node tools/stageprobe.mjs [url] [--app pqsafe] [--shots <dir>]      (default: the staging site that answers)
 import { chromium } from "playwright-core";
@@ -68,9 +69,10 @@ const state = () => page.evaluate((s) => document.querySelector(s + " .cart-stat
 const open = async () => {
   // the list, which opens its one wedgie: /connect/<ID> opened cold in a new browser says "isn't plugged in"
   await page.goto(`${base}/connect`);
-  await page.waitForSelector(slot + " button.cart", { timeout: 120000 }).catch(async (e) => {
+  // the shelf, or the firmware button alone: a wedgie that is behind shows only that (style.css .need-fw)
+  await page.waitForFunction((s) => { const c = document.querySelector(s + " button.cart"); return !!document.querySelector("#d-fw [data-fw].btn-pulse") || (!!c && c.offsetParent !== null); }, slot, { timeout: 120000 }).catch(async (e) => {
     if (shots) await page.screenshot({ path: join(shots, "no-shelf.png") });
-    console.log(`FAIL: ${page.url()} never showed the shelf. It says: ${(await page.evaluate(() => document.querySelector("main")?.innerText || "")).replace(/\s+/g, " ").slice(0, 400)}`);
+    console.log(`FAIL: ${page.url()} never showed the shelf or a firmware update. It says: ${(await page.evaluate(() => document.querySelector("main")?.innerText || "")).replace(/\s+/g, " ").slice(0, 400)}`);
     process.exit(1);
   });
 };
@@ -97,6 +99,7 @@ const firmware = async (label) => {
   if (!need) return;
   await page.click("#d-fw [data-fw]");
   check(await yesUntil(() => page.evaluate(() => { const b = document.querySelector("#d-fw [data-fw]"); return !!b && !b.classList.contains("btn-pulse") && !b.disabled; }), fwAsking, "the firmware update"), `${label}: the firmware went on`);
+  await page.waitForSelector(slot + " button.cart", { timeout: 180000 }).catch(() => check(false, `${label}: the shelf is back after the firmware`));
 };
 /** Put on the version the site answers with now. how: the cartridge itself, or its Update / Replace button. */
 const put = async (label, how, want) => {
@@ -113,23 +116,31 @@ const put = async (label, how, want) => {
   const ok = await yesUntil(async () => /running|on it/.test(await state()), cartAsking, label);
   check(ok, `${label}: a yes on the wedgie, and it runs ${want.name} ${want.version || ""} (${want.v})`);
   await shot(label.replace(/\W+/g, "-"));
-  // the wedgie's own word for what it runs: its apps.json, read back by the page
+  return (await runs(label, want)) && ok;
+};
+/** The wedgie's own word, read back by a page opened again: it has this very version (not "update", not "other
+ *  version") and the app is running, not only on it. */
+const runs = async (label, want) => {
   await open();
-  await page.waitForFunction((s) => /running|on it|update|other version/.test(document.querySelector(s + " .cart-state")?.textContent || ""), slot, { timeout: 120000 }).catch(() => {});
-  return ok;
+  await page.waitForFunction((s) => /running/.test(document.querySelector(s + " .cart-state")?.textContent || ""), slot, { timeout: 120000 }).catch(() => {});
+  const st = await state();
+  return check(/running/.test(st), `${label}: read back, ${want.name} (${want.v}) is running${/running/.test(st) ? "" : ` (the page says "${st || "nothing"}")`}`);
 };
 
 // 1. as wedgie.dev left it
 await put("wedgie.dev's version", "cart", cl);
 // 2. the staging site's own
 asLive = false;
+const fwAhead = ms.version !== ml.version;
 if (same) {
   await open();
-  await page.waitForFunction((s) => /running|on it/.test(document.querySelector(s + " .cart-state")?.textContent || ""), slot, { timeout: 120000 }).catch(() => {});
-  check(/running|on it/.test(await state()), `staging has the same ${cs.name}: nothing to update, it says "${await state()}"`);
-} else {
-  await put("staging's version", "Update", cs);
-  // 3. and back
+  await firmware("staging's firmware");   // the firmware alone can differ
+  await runs(`staging has the same ${cs.name}, nothing to update`, cs);
+} else await put("staging's version", "Update", cs);
+// 3. and back. Not with staging's firmware on it: a wedgie never takes older firmware, so there is no way back
+// until wedgie.dev has that version (docs/STAGE.md).
+if (fwAhead) console.log(`not going back: the wedgie now has firmware ${ms.version}, wedgie.dev has ${ml.version}. One way, as on a real wedgie`);
+else if (!same) {
   asLive = true;
   await put("back to wedgie.dev's", "Replace", cl);
 }

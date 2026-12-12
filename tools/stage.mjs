@@ -33,8 +33,11 @@ export async function up() {
   return null;
 }
 
+/** origin, as it is now: a failed fetch stops here (old refs would say "pushed" and "not above main" wrongly). */
+const fetchOrigin = (who) => { const f = git("fetch", "-q", "origin"); if (f.status !== 0) die(`${who}: git fetch failed: ${(f.stderr || "").trim()}`); };
+
 async function status() {
-  git("fetch", "-q", "origin");
+  fetchOrigin("status");
   const has = (ref) => git("rev-parse", "-q", "--verify", ref).status === 0;
   if (!has("origin/stage")) die("no origin/stage branch yet");
   const ref = onStage() ? "HEAD" : "origin/stage";
@@ -57,16 +60,17 @@ async function status() {
 function merge() {
   if (!onStage()) die("merge: this isn't the stage branch (git worktree add .claude/worktrees/stage stage)");
   if (out("status", "--porcelain")) die("merge: commit your changes first");
-  git("fetch", "-q", "origin");
+  fetchOrigin("merge");
   const m = spawnSync("git", ["merge", "--no-edit", "origin/main"], { cwd: root, stdio: "inherit" });
   if (m.status === 0) { console.log("main is in. If the shelf or firmware differ from main: node tools/sign.mjs --stage"); return 0; }
   // the signed files conflict whenever both sides signed: take main's, stage signs again
   const left = out("diff", "--name-only", "--diff-filter=U").split("\n").filter(Boolean);
+  if (!left.length) die("merge: git merge failed, and not on a conflict. Read what it said above");
   const mineAll = left.filter((f) => SIGNED.includes(f));
-  for (const f of mineAll) { git("checkout", "--theirs", "--", f); git("add", "--", f); }
+  for (const f of mineAll) if (git("checkout", "--theirs", "--", f).status !== 0 || git("add", "--", f).status !== 0) die(`merge: could not take main's ${f}. Fix it by hand (git status)`);
   const rest = left.filter((f) => !SIGNED.includes(f));
   if (rest.length) die(`merge: fix these by hand, then git commit, then node tools/sign.mjs --stage:\n  ${rest.join("\n  ")}`);
-  spawnSync("git", ["commit", "--no-edit"], { cwd: root, stdio: "inherit" });
+  if (spawnSync("git", ["commit", "--no-edit"], { cwd: root, stdio: "inherit" }).status !== 0) die("merge: the merge commit failed. Read what it said above (git status)");
   console.log("main is in (its signed files taken). Now: node tools/community.mjs && node tools/sign.mjs --stage");
   return 0;
 }
@@ -74,7 +78,7 @@ function merge() {
 async function deploy() {
   if (!onStage()) die("deploy: only from the stage branch (git worktree add .claude/worktrees/stage stage)");
   if (out("status", "--porcelain")) die("deploy: commit your changes first (what is on stage must be a commit)");
-  git("fetch", "-q", "origin");
+  fetchOrigin("deploy");
   const head = out("rev-parse", "HEAD");
   if (git("rev-parse", "-q", "--verify", "origin/stage").status !== 0 || out("rev-parse", "origin/stage") !== head) die("deploy: push first (git push origin stage)");
   if (git("merge-base", "--is-ancestor", "origin/main", "HEAD").status !== 0) console.log("deploy: main has commits stage doesn't. Going on; next time: node tools/stage.mjs merge");

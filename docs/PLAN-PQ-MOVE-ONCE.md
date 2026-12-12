@@ -37,6 +37,13 @@ Does not cover:
 - **A new wedgie.** New keys, new address. Same as any wallet.
 - **A fault in the new contract itself.** Then we would have to move again. This is why it gets reviewed before
   anyone's money is on it.
+- **A checker that stops saying yes.** A change is signed by both keys and checked by the checkers in place now.
+  If the checker in place turns down good signatures, the wedgie can't sign anything, and that includes the
+  change. The Safe is then stuck. Today's contract has the same end (a checker that says no locks the Safe), so
+  this is not new, but the new contract doesn't cure it. The Foundation's checker is code that can't change
+  once it is on chain, so this takes a fault that was there from the start. A second way to change the checker
+  (the chip key alone, after a long wait?) would cure it and would also be a way around the post-quantum key:
+  one for the reviewer, question 6.
 
 ## What we give up
 
@@ -94,6 +101,8 @@ both places it has to use the new owner contract too. Its passkey wallets would 
 4. **Should the post-quantum key itself be changeable the same way?** Then a wedgie whose post-quantum key
    wears out or leaks keeps its address. More code to review. My pick: not in this version; ask the reviewer.
 5. **Who reviews the contract?** It needs a real review before wedgie.dev offers it.
+6. **A way out if the checker stops saying yes** (above)? My pick: none. Any second way in is weaker than
+   two keys.
 
 ## To do, in order
 
@@ -101,7 +110,8 @@ both places it has to use the new owner contract too. Its passkey wallets would 
 2. [ ] **wedgie-pq:** the new owner contract (and the one-key one), with tests: both keys sign; one key alone
    fails; a checker change with both signatures works and the address stays; a change with one signature, a
    wrong code hash, an old counter, or a signature made for another contract fails; a Safe signs before and
-   after a change. Pin the creation code's hash.
+   after a change; with a checker that always says no in place, nothing signs and no change goes through (the
+   limit above, written down as a test). Pin the creation code's hash.
 3. [ ] **Review** of the contract. Fix what it finds. Only then:
 4. [ ] **wedgie-pq:** a factory for the new owner. Deploy it and verify it (Etherscan, Sourcify) on every
    network the site lists, from our wallet, before the site offers it.

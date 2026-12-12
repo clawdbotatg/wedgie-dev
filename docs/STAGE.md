@@ -96,7 +96,7 @@ node tools/sign.mjs --stage                                     # Touch ID
   one. Never /reset to go back: it wipes saves, and for an app that keeps a key there, that is the key.
 - **Memory:** a staging build is checked on a real wedgie, not only the virtual one (EXPECTATIONS 2).
 - **The app repos** (wedgie-pqsafe, wedgie-pq) have a `stage` branch too, with the same rule: never merged to their
-  `main` without Austin's word.
+  default branch (`main`; wedgie-pq's is `master`) without Austin's word.
 
 ## Three signers, three places
 
@@ -110,9 +110,11 @@ apps and the pages of that day. `node tools/localprobe.mjs <local url>` checks i
 each signer from the local copy, and nothing is asked of wedgie.dev.
 
 - Tried 12-12 on a commit from 12-05 (firmware 0.3.91, Safe Signer 76, PQ Safe Signer 7): passes.
-- A real wedgie that is ahead of that commit needs the local copy's /reset first (it refuses older firmware and
-  an older signed list). Not tried on a real board.
-- Reading a Safe on a local copy needs your own `ALCHEMY_API_KEY`. Signing on a local copy: not tried.
+- A real wedgie that is ahead of that commit refuses it (older firmware, an older signed list). Use a spare
+  wedgie or the virtual one. Never /reset the wedgie that holds your money to get there: it wipes the saves, and
+  PQ Safe Signer keeps part of its key in them. Not tried on a real board.
+- Reading a Safe on a local copy needs your own key: `ALCHEMY_API_KEY=<key> npm run dev` (an old commit doesn't
+  read it from `.env`). Signing on a local copy: not tried.
 - A commit builds with the packages of its own day (`npm ci`). The run on 12-12 used today's.
 
 ## The checks
@@ -159,6 +161,7 @@ Open:
 1. Merge this to `main`, on Austin's word.
 3. A signature after the update inside `stageprobe` (it stops at "the wedgie runs it"). Its Update, Replace and
    firmware steps have never run: nothing has differed from wedgie.dev yet.
-4. First use: `docs/PLAN-PQ-BUILD-2.md`, start to finish.
+4. First use. It was to be `docs/PLAN-PQ-BUILD-2.md`; that is on hold for `docs/PLAN-PQ-MOVE-ONCE.md` (Austin
+   12-12: "Is there any way to do this where we only move once?"), which is a plan, not yet a go.
 5. Found on the way: /connect/<ID> opened cold in a new browser says the virtual wedgie "isn't plugged in"; /connect
    (the list) finds it. On wedgie.dev too.

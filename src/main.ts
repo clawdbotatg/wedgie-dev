@@ -67,7 +67,10 @@ if (stage) document.documentElement.classList.add("stage");
 if (title) document.title = `${title} · ${stage ? "stage." : ""}wedgie.dev`;
 else if (stage) document.title = "stage.wedgie.dev";
 const shop = stage ? LIVE : "";              // where /order lives: this site, or wedgie.dev from staging
-if (stage && (onOrder || onTelegram)) location.replace(LIVE + location.pathname + location.search + location.hash);   // staging has no shop (api/_shop.ts STAGE)
+// Staging has no shop (api/_shop.ts STAGE): its pages are the real site's. `gone`: no page code runs after this
+// (the shop's own "sign in first" would win the race and lose where you were going).
+const gone = stage && (onOrder || onTelegram);
+if (gone) location.replace(LIVE + location.pathname + location.search + location.hash);
 const signedIn = !!session();
 
 const app = document.getElementById("app")!;
@@ -167,5 +170,5 @@ const top = document.getElementById("top")!;
 // Ready when the page's first screen is really there: on the home page that includes the hero wedgie
 // (its files are in the loader's byte count, and it has drawn a frame). Other 3D waits for the page.
 if (onFormat || onUpdate || onPrepare || onReset || onBatt || onTelegram) document.body.classList.add("test-mode");
-const up = onFormat ? (format(top), Promise.resolve()) : onUpdate ? (update(top), Promise.resolve()) : onPrepare ? (prepare(top), Promise.resolve()) : onReset ? (reset(top), Promise.resolve()) : onBatt ? (batt(top), Promise.resolve()) : onConnect ? (connect(top), Promise.resolve()) : onAssemble3d ? (assemble3d(top), Promise.resolve()) : onAssemble ? (assemble(top), Promise.resolve()) : onBuild ? (build(top), Promise.resolve()) : onCode ? (code(top), Promise.resolve()) : onDebug ? (debug(top), Promise.resolve()) : onSafe ? (safe(top), Promise.resolve()) : onSecret ? (secret(top), Promise.resolve()) : onOrder ? (order(top), Promise.resolve()) : onPqSafe ? (safe(top), Promise.resolve()) : onPq ? (pq(top), Promise.resolve()) : onLegal ? (legal(top, path.slice(1) as "terms" | "privacy"), Promise.resolve()) : onEmu ? (emu(top), Promise.resolve()) : onTelegram ? (telegram(top), Promise.resolve()) : onSandbox ? (sandbox(top), Promise.resolve()) : onAtomic ? atomic(top) : home(top);
+const up = gone ? Promise.resolve() : onFormat ? (format(top), Promise.resolve()) : onUpdate ? (update(top), Promise.resolve()) : onPrepare ? (prepare(top), Promise.resolve()) : onReset ? (reset(top), Promise.resolve()) : onBatt ? (batt(top), Promise.resolve()) : onConnect ? (connect(top), Promise.resolve()) : onAssemble3d ? (assemble3d(top), Promise.resolve()) : onAssemble ? (assemble(top), Promise.resolve()) : onBuild ? (build(top), Promise.resolve()) : onCode ? (code(top), Promise.resolve()) : onDebug ? (debug(top), Promise.resolve()) : onSafe ? (safe(top), Promise.resolve()) : onSecret ? (secret(top), Promise.resolve()) : onOrder ? (order(top), Promise.resolve()) : onPqSafe ? (safe(top), Promise.resolve()) : onPq ? (pq(top), Promise.resolve()) : onLegal ? (legal(top, path.slice(1) as "terms" | "privacy"), Promise.resolve()) : onEmu ? (emu(top), Promise.resolve()) : onTelegram ? (telegram(top), Promise.resolve()) : onSandbox ? (sandbox(top), Promise.resolve()) : onAtomic ? atomic(top) : home(top);
 up.then(() => (window as any).__wedgieReady?.(), () => (window as any).__wedgieReady?.());

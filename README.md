@@ -57,14 +57,16 @@ A clone is the whole thing: the site, the firmware, MicroPython (`public/mp/`) a
 - **The terminal:** `WEDGIE_SITE=http://localhost:5173 python3 public/wedgie.py update` (any command).
 - **No hardware:** `node tools/emu.mjs`, or `/virtual` on your local site (`docs/EMU.md`).
 - **The Safe pages** (/safe, /pqsafe, /slhdsasafe) read the chain through your copy's own `/api/rpc`, which needs a
-  key of yours: `ALCHEMY_API_KEY=<your key>` in `.env` (free at alchemy.com). Without it they load, and a wedgie
-  takes the signer apps, but no Safe can be read. Rate limits want a database: `SHOP_DATABASE_URL_DEV=pglite` is one
+  key of yours (free at alchemy.com): start the site with it, `ALCHEMY_API_KEY=<your key> npm run dev`. That works
+  at any commit; `.env` is read for it only from 12-12 on. Without it they load, and a wedgie takes the signer
+  apps, but no Safe can be read. Rate limits want a database: `SHOP_DATABASE_URL_DEV=pglite` is one
   in memory.
 - **Any old version:** check out any commit and do the same. It serves the firmware and the apps that were signed
-  at that commit, with the pages that go with them. A new wedgie, a virtual one, or one you put through your
-  copy's `/reset` takes them. A wedgie that already has newer firmware or a newer signed list refuses an older
-  one (that is the rule that stops a rollback), so it needs `/reset` first: that wipes its apps and saves, never
-  the chip's keys. Check: `node tools/localprobe.mjs http://localhost:4173` (docs/STAGE.md).
+  at that commit, with the pages that go with them. A new wedgie or a virtual one takes them. A wedgie that already has newer firmware or a newer signed list refuses
+  an older one (that is the rule that stops a rollback). **Use a spare wedgie or the virtual one, not the wedgie
+  that holds your money.** `/reset` would make it take them, but it wipes the saves, and PQ Safe Signer keeps part
+  of its key there: after a reset that wedgie can't sign for its post-quantum Safe, and the app can't make that
+  part again yet. Check: `node tools/localprobe.mjs http://localhost:4173` (docs/STAGE.md).
 - **Your own firmware:** change `firmware/` and it is no longer signed by us, so a wedgie won't take it as an
   update. Put it on at `/reset` on your local site: hold BOOTSEL while plugging in, Find it, Reset it. That
   wipes its apps and saves; the chip and its keys aren't touched.
