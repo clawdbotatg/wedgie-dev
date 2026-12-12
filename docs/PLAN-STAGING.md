@@ -63,8 +63,8 @@ Built 12-12 by the wedgie session: **`docs/STAGE.md` is what is true now.** This
 1. [x] The two open questions (answered 12-12: the signers stay on both sites; Austin sets up a staging wedgie).
 2. [x] Staging branch `stage` in wedgie-dev, wedgie-pqsafe and wedgie-pq, and the rule in each repo's CLAUDE.md.
 3. [x] A second Vercel project, `wedgie-stage`, with no GitHub link: `node tools/stage.mjs deploy`. Checked: the push
-   to `stage` and the deploy left wedgie.dev's front page byte for byte the same. Up at wedgie-stage.vercel.app;
-   stage.wedgie.dev waits for one DNS record at Route 53 (`stage  A  76.76.21.21`).
+   to `stage` and the deploy left wedgie.dev's front page byte for byte the same. Up at stage.wedgie.dev (the
+   Route 53 record `stage  A  76.76.21.21` was added 12-12).
 4. [x] The one switch: `isStage()` in `src/stage.ts`, `STAGE` in `api/_shop.ts`. The post-quantum pages are
    not moved behind it: Austin, 12-12, all three signers stay on both sites.
 5. [x] The staging lane for apps: the `stage` branch's shelf, `node tools/sign.mjs --stage` (wedgie.dev's serial,

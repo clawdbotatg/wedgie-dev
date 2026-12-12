@@ -135,7 +135,7 @@ hand. And one real, small send with a real wedgie on staging before anything mov
 
 wedgie.dev's DNS is at AWS Route 53, not Vercel. stage needs one record there:
 `stage  A  76.76.21.21` (what Vercel asks for; `stage  CNAME  cname.vercel-dns.com` also works).
-Not added yet (12-12): until it is, use https://wedgie-stage.vercel.app.
+Added 12-12 (the A record): stage.wedgie.dev answers, with Vercel's certificate.
 
 ## Tried, and not
 
@@ -143,7 +143,7 @@ Not added yet (12-12): until it is, use https://wedgie-stage.vercel.app.
   Ethereum and Base with staging's own key. wedgie.dev's front page was byte for byte the same before and after.
 - 12-12: `pq-out-check` passes for today's build (the verifier and SphincsSafeFactory, Ethereum and Base).
 - Not yet: a real wedgie on staging. Real money on staging. A staging app version (nothing differs from wedgie.dev
-  yet, so `--stage` has never signed and the update has never been offered). stage.wedgie.dev itself (DNS).
+  yet, so `--stage` has never signed and the update has never been offered).
 
 ## Answered, and open
 
@@ -157,7 +157,6 @@ Not added yet (12-12): until it is, use https://wedgie-stage.vercel.app.
 Open:
 
 1. Merge this to `main`, on Austin's word.
-2. The DNS record (above).
 3. A signature after the update inside `stageprobe` (it stops at "the wedgie runs it"). Its Update, Replace and
    firmware steps have never run: nothing has differed from wedgie.dev yet.
 4. First use: `docs/PLAN-PQ-BUILD-2.md`, start to finish.
