@@ -3,6 +3,19 @@
 Written 2026-12-12 by the Instant Wallet session, for the wedgie session. Austin: "I think we also want the wedgie
 to do all the staging stuff that we do with the Instant Wallet."
 
+## Two sites, two jobs (Austin, 12-12: "We need both of them right now")
+
+The wallet now has two, and they are not the same thing:
+
+- **`stage.instantwallet.io`** (branch `stage`): the normal wallet, tried before it goes live. No post-quantum code.
+  Its notes: `docs/STAGE.md` on that branch.
+- **`pq.instantwallet.io`** (branch `pq`): the post-quantum change, held there until the audit is done.
+
+The table below was written from the `pq` site. Read it as "what a held-back site needs". For the wedgie:
+`stage.wedgie.dev` is the normal staging site. **Open, ask Austin:** does the post-quantum work get its own site
+too (`pq.wedgie.dev`), or does it ride on `stage.wedgie.dev`? The wallet keeps them apart so a normal change can
+go live without waiting for the audit.
+
 ## Why
 
 Today a push to `main` here is live on wedgie.dev, and PQ Safe Signer goes to every wedgie that updates. There is

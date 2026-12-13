@@ -751,7 +751,9 @@ export function safe(main: HTMLElement) {
     if (safeAddr) go(BASE); else paintAll();
   }
   function show() {
-    const m = location.pathname.match(/^\/(?:pq)?safe(?:13)?\/(\w+):(0x[0-9a-fA-F]{40})(\/settings)?\/?$/);
+    // This page's own base, never a list of route names: /pqsafe13 and then /slhdsasafe were each left out of
+    // one, and a click on a Safe went back to the list (Austin, 12-10 and 12-12)
+    const m = location.pathname.startsWith(BASE + "/") ? location.pathname.slice(BASE.length).match(/^\/(\w+):(0x[0-9a-fA-F]{40})(\/settings)?\/?$/) : null;
     say("");
     closeSheet();
     if (m && KEYS[m[1]]) {
