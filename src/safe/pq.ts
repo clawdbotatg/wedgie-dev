@@ -27,6 +27,8 @@ type Variant = {
   app: string; name: string; minApp: number;
   /** The key: what the app calls its scheme, the public key's hex, the signature's bytes. */
   scheme: string; pk: RegExp; sig: number;
+  /** The chains this key's factories are on, in the order shown. */
+  chains: number[];
   /** Where the key's contracts and Safes are. */
   addr: { FACTORY: string; BOTH_FACTORY: string; ownerAt(pk: string): string; safeAt(pk: string, n: bigint): string;
     bothAt(pk: string, c: Curve): string; bothSafeAt(pk: string, c: Curve, n: bigint): string;
@@ -52,7 +54,7 @@ type Variant = {
 };
 const V14: Variant = {     // wedgie.dev/pqsafe: leanSPHINCS, the Ethereum Foundation's. The default
   base: "/pqsafe", ns: "wedgie.pqsafe", mem: "wedgie.pqsafes", app: "pqsafe", name: "PQ Safe Signer", minApp: 14,
-  scheme: "leansphincs", pk: /^[0-9a-f]{72}$/, sig: 5646, addr: A14,
+  scheme: "leansphincs", pk: /^[0-9a-f]{72}$/, sig: 5646, chains: [1, 8453], addr: A14,
   makeBoth: "make(uint256,uint256,bytes18,bytes18,uint256)", ensure: "ensure(uint256,uint256,bytes18,bytes18)", makePlain: "makePlain(bytes18,bytes18,uint256)",
   lineData: 200,     // 200 (was 1400): a long line needs one piece of the wedgie's heap that size, and after a signing it had none (tools/pqreal.mjs, 12-09)
   good: 340000, makes: true, bothOnly: false, onWedgie: false, takes: "3 minutes",
@@ -63,7 +65,7 @@ const V13: Variant = {     // wedgie.dev/pqsafe13: version 13's keys and Safes (
   // kept so their money can be moved out (Austin, 12-10). It installs nothing and makes no new key or Safe. The
   // wedgie must still run version 13 of the app.
   base: "/pqsafe13", ns: "wedgie.pqsafe13", mem: "wedgie.pqsafes13", app: "pqsafe", name: "PQ Safe Signer", minApp: 14,
-  scheme: "leansphincs-f", pk: /^[0-9a-f]{64}$/, sig: 4660, addr: A13,
+  scheme: "leansphincs-f", pk: /^[0-9a-f]{64}$/, sig: 4660, chains: [1, 8453], addr: A13,
   makeBoth: "make(uint256,uint256,bytes16,bytes16,uint256)", ensure: "ensure(uint256,uint256,bytes16,bytes16)", makePlain: "makePlain(bytes16,bytes16,uint256)",
   lineData: 1400, good: 20000, makes: false, bothOnly: false, onWedgie: false, takes: "7 minutes",
   verify: async (pk, signed, sig) => (await import("../pq/lsf")).verify(E.bytes("0x" + pk), E.bytes(signed), sig),
@@ -73,6 +75,8 @@ const VSLH: Variant = {    // wedgie.dev/slhdsasafe: SLH-DSA-SHA2-128f, the NIST
   // Every Safe needs both keys (Austin, 12-10).
   base: "/slhdsasafe", ns: "wedgie.slhdsasafe", mem: "wedgie.slhdsasafes", app: "slhdsasafe", name: "SLH-DSA Safe Signer", minApp: 1,
   scheme: "slh-dsa-sha2-128f", pk: /^[0-9a-f]{64}$/, sig: 17088, addr: ASLH,
+  // Tempo (Austin, 12-13): both factories put there by the deterministic deployer, the same addresses, verified on Sourcify
+  chains: [1, 8453, 4217],
   makeBoth: "make(uint256,uint256,bytes16,bytes16,bool,uint256)", ensure: "ensure(uint256,uint256,bytes16,bytes16,bool)", makePlain: "",
   olderOwner: (pk) => ASLH.ownerAt(pk, true), olderSafe: (pk) => ASLH.safeAt(pk, 0n, true),
   lineData: 200, good: 0, makes: true, bothOnly: true, onWedgie: true, takes: "about a minute",
@@ -91,7 +95,7 @@ const A = V.addr;
 export const { FACTORY, ownerAt, safeAt, BOTH_FACTORY, bothAt, bothSafeAt } = A;
 const { keyArgs, bothArgs, slhHash } = A;
 export type { Curve } from "./pqaddr";
-export const PQ_IDS = [1, 8453];
+export const PQ_IDS = V.chains;
 export const APP = V.app;
 const SIG = V.sig;
 /** The app version that signs with it. An older one has another kind of key: update it. */
