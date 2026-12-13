@@ -64,9 +64,7 @@ const msgOf = (e: any) => e?.message || String(e);
 // name (app: app.safe.global's, when it differs). native: the chain's own coin (Arc's is USDC: no second USDC row).
 // rpc: only handed to a wallet that adds the chain; the page's own reads go through /api/rpc (readUrl)
 type Coin = { symbol: string; name: string; logo: string };
-// coinless: the chain has no coin of its own (Tempo: fees are paid in a dollar token, and eth_getBalance answers a
-// made-up huge number), so its native balance is never read or shown.
-type Chain = { name: string; key: string; app?: string; logo: string; native: Coin; rpc: string; scan: string; usdc?: string; test?: boolean; coinless?: boolean };
+type Chain = { name: string; key: string; app?: string; logo: string; native: Coin; rpc: string; scan: string; usdc?: string; test?: boolean };
 const ETHER: Coin = { symbol: "ETH", name: "Ether", logo: "/img/tokens/eth.png" };
 const coin = (symbol: string, name: string, f: string): Coin => ({ symbol, name, logo: `/img/tokens/${f}` });
 const CHAINS: Record<number, Chain> = {
@@ -82,8 +80,6 @@ const CHAINS: Record<number, Chain> = {
   146: { name: "Sonic", key: "sonic", logo: "/img/chains/sonic.svg", native: coin("S", "Sonic", "s.png"), rpc: "https://rpc.soniclabs.com", scan: "https://sonicscan.org", usdc: "0x29219dd400f2Bf60E5a23d13Be72B486D4038894" },
   5042: { name: "Arc", key: "arc", logo: "/img/chains/arc.svg", native: coin("USDC", "USD Coin", "usdc.png"), rpc: "https://rpc.mainnet.arc.io", scan: "https://explorer.arc.io" },
   4663: { name: "Robinhood", key: "robinhood", logo: "/img/chains/robinhood.svg", native: ETHER, rpc: "https://rpc.mainnet.chain.robinhood.com", scan: "https://robinhoodchain.blockscout.com" },
-  // only on /slhdsasafe (Pq.PQ_IDS): not in /safe's list below until Safe Signer's own contracts are checked there
-  4217: { name: "Tempo", key: "tempo", logo: "/img/chains/tempo.svg", native: coin("USD", "US dollars", "usdc.png"), rpc: "https://rpc.tempo.xyz", scan: "https://explore.tempo.xyz", usdc: "0x20C000000000000000000000b9537d11c60E8b50", coinless: true },
   84532: { name: "Base Sepolia", key: "basesep", logo: "/img/chains/base.webp", native: ETHER, rpc: "https://sepolia.base.org", scan: "https://sepolia.basescan.org", usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", test: true },
   11155111: { name: "Sepolia", key: "sep", logo: "/img/chains/ethereum.webp", native: ETHER, rpc: "https://ethereum-sepolia-rpc.publicnode.com", scan: "https://sepolia.etherscan.io", usdc: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238", test: true },
 };
@@ -318,7 +314,7 @@ async function readSafe(c: number, a: string): Promise<Info> {
   const [owners, th, n, bal, usdc] = E.unaggregate(res);
   // no code there: every call "works" and says nothing; not a Safe: getOwners fails
   if (!owners.ok || owners.data.length < 130 || !th.ok || !n.ok) throw Object.assign(new Error(`There's no Safe at ${short(a)} on ${CHAINS[c].name}.`), { gone: true });
-  return { owners: E.addrs(owners.data), threshold: Number(BigInt(th.data)), nonce: Number(BigInt(n.data)), balance: CHAINS[c].coinless ? 0n : BigInt(bal.data),
+  return { owners: E.addrs(owners.data), threshold: Number(BigInt(th.data)), nonce: Number(BigInt(n.data)), balance: BigInt(bal.data),
     usdc: usdc?.ok && usdc.data.length > 2 ? BigInt(usdc.data) : null,
     real: typeof code === "string" && typeof slot === "string" ? realSafe(code, slot) : null };
 }
@@ -2291,9 +2287,8 @@ export function safe(main: HTMLElement) {
   }
 
   // ---- Send (a sheet): a token, an amount, who to; the review says it in words before anyone signs ----
-  const sendList = (): Asset[] => (assets || [{ token: null, ...CHAINS[chain].native, decimals: 18, balance: info?.balance || 0n, usd: null, price: null },
-    ...(CHAINS[chain].usdc && info?.usdc !== null ? [{ token: CHAINS[chain].usdc!, symbol: "USDC", name: "USD Coin", decimals: 6, balance: info!.usdc!, usd: null, price: null, logo: null }] : [])])
-    .filter((a, _, all) => !(CHAINS[chain].coinless && a.token === null && all.length > 1));   // no coin to send; kept only when it is the one row (a contract call)
+  const sendList = (): Asset[] => assets || [{ token: null, ...CHAINS[chain].native, decimals: 18, balance: info?.balance || 0n, usd: null, price: null },
+    ...(CHAINS[chain].usdc && info?.usdc !== null ? [{ token: CHAINS[chain].usdc!, symbol: "USDC", name: "USD Coin", decimals: 6, balance: info!.usdc!, usd: null, price: null, logo: null }] : [])];
   const picked = () => { const v = (document.getElementById("n-tok") as HTMLSelectElement | null)?.value || ""; return sendList().find((a) => (a.token || "") === v) || sendList()[0]; };
   function paintNew() {
     const box = $("s-new");
