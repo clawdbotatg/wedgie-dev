@@ -220,7 +220,7 @@ const PAGE = `
   <li>Its passkey signer: ${at("0x7084c1eBF2745393749A86bE087c1f4305826FD1", false)}</li>
   <li>${out("https://etherscan.io/tx/" + TX, "A send from it")}: one transaction, both signatures in it (288 bytes of P-256, 4,660 of leanSphincs-f).</li>
 </ul>
-<p>SLH-DSA. On Ethereum and Base. <a href="/slhdsasafe">/slhdsasafe</a> makes Safes with BothSafeFactory. It only looks for SlhSafeFactory's one-key Safes, to move them to both keys:</p>
+<p>SLH-DSA. On Ethereum, Base and Tempo. <a href="/slhdsasafe">/slhdsasafe</a> makes Safes with BothSafeFactory. It only looks for SlhSafeFactory's one-key Safes, to move them to both keys:</p>
 <ul>
   <li><b>BothSafeFactory</b> (${SRC("BothSafeFactory")}): ${at("0xAFC14d51bf3aCf40c3c33409eB29e6265E24729b")}</li>
   <li><b>SlhSafeFactory</b>, the post-quantum key alone (${SRC("SlhSafeFactory")}): ${at("0xe664b6eAD25E3BfC8b054D27b99dcF475dA74947")}. The first one, from November, with no code on Etherscan: ${at("0xc7bdA0EF354ff3F547c0DFa15Cd56cfdD6746f62")}</li>

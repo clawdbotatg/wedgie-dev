@@ -52,7 +52,8 @@ let threwS = false;
 try { AS.bothAt(pk, curve); } catch { threwS = true; }      // leanSPHINCS's 72 hex: not a key there
 if (!threwS) bad++;
 console.log(`${threwS ? "ok  " : "FAIL"} SLH-DSA: a key that isn't 64 hex is an error, never an address`);
-// --live: the same answers asked of BothSafeFactory itself, on Ethereum and Base (ALCHEMY_API_KEY; never a public RPC)
+// --live: the same answers asked of BothSafeFactory itself, on Ethereum, Base and Tempo (ALCHEMY_API_KEY; never a public RPC),
+// and that make() runs on each (a gas estimate: the three signer contracts and Safe 7 for the test key)
 if (process.argv.includes("--live")) {
   const key = process.env.ALCHEMY_API_KEY;
   if (!key) { console.log("FAIL --live needs ALCHEMY_API_KEY"); process.exit(1); }
@@ -64,7 +65,7 @@ if (process.argv.includes("--live")) {
     if (!r.result || r.result.length !== 66) throw new Error(JSON.stringify(r.error || r));
     return E.checksum("0x" + r.result.slice(26));
   };
-  for (const net of ["eth-mainnet", "base-mainnet"]) {
+  for (const net of ["eth-mainnet", "base-mainnet", "tempo-mainnet"]) {
     for (const [what, sig, a, exp] of [
       ["the SLH-DSA signer", "slhOf(bytes16,bytes16,bool)", AS.keyArgs(pk12), AS.slhAt(pk12)],
       ["the owner contract", "ownerOf(uint256,uint256,bytes16,bytes16,bool)", args, AS.bothAt(pk12, curve)],
@@ -74,6 +75,11 @@ if (process.argv.includes("--live")) {
       const ok = got === exp; if (!ok) bad++;
       console.log(`${ok ? "ok  " : "FAIL"} ${net}, BothSafeFactory says ${what}: ${got}${ok ? "" : " (this page works out " + exp + ")"}`);
     }
+    const g = await fetch(`https://${net}.g.alchemy.com/v2/${key}`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_estimateGas", params: [{ from: "0x6F608b04253eDA56Ce0C123bFE3814D21f5df1bd", to: AS.BOTH_FACTORY,
+        data: E.call("make(uint256,uint256,bytes16,bytes16,bool,uint256)", [...args, E.word(7n)]) }] }) }).then((x) => x.json()).catch((e) => ({ error: e }));
+    if (!g.result) bad++;
+    console.log(`${g.result ? "ok  " : "FAIL"} ${net}, make() runs: ${g.result ? Number(g.result).toLocaleString("en-US") + " gas" : JSON.stringify(g.error)}`);
   }
 }
 console.log(bad ? `${bad} FAILED` : "all ok");
