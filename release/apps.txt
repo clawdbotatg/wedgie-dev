@@ -64,7 +64,7 @@ aa2f26a4d20b5bfab8968dffb91067b47d92fc10849a19d4afcdc35dc24c9941  safe_sim.mpy
 ca324e0a4598275f90d016e04322efea2c4c9b47a8602a143ce6524fc57adb95  secret.py
 0dab883dbbf4b484759911880face307a66e1226474a95d47a29bc723972cab1  secret_box.py
 @app  {"mod":"slhdsasafe","name":"SLH-DSA Safe","entry":"run","usb":true,"chipuse":true,"files":["slhdsasafe.mpy","slhdsasafe_addr.mpy","slhdsasafe_read.mpy","slhdsasafe_7730.mpy","slhdsasafe_8362.mpy","slhdsasafe_book.mpy","slhdsasafe_wire.mpy","slhdsasafe_roots.py","slhdsasafe_icons.py","slhdsasafe_icons.bin","slhdsasafe_blockie.py","slhdsasafe_keccak.py","slhdsasafe_key.mpy","slhdsasafe_slh.mpy"]}
-616847216d8769e91d8639c3b6c3ea25dedd1c419613fa5a0724f924d6a9c648  slhdsasafe.mpy
+38c2b554b132046dfcb36f0f71bbf2e2cb3aab4fa5fa689e958c7a1290a6bd76  slhdsasafe.mpy
 7d527bab92a2ba04c3e4fba75180908d12f82155a18b848ad35682c1ccf30998  slhdsasafe_addr.mpy
 1161bdf78dc1d6b213bf9f55be07d7b5871d85cf1a46c66e40995870651e92e7  slhdsasafe_read.mpy
 7d87eb8d8cd0a0c8d4d6715fca641cbe274b3c7e499306068a660e2805a03591  slhdsasafe_7730.mpy

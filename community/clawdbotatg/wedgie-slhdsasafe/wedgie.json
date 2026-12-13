@@ -20,7 +20,7 @@
         "slhdsasafe_key.mpy",
         "slhdsasafe_slh.mpy"
       ],
-      "version": "2",
+      "version": "3",
       "entry": "run",
       "fw": "0.3.92",
       "usb": true,

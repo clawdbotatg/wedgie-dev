@@ -1379,16 +1379,26 @@
     },
     {
       "repo": "clawdbotatg/wedgie-slhdsasafe",
-      "sha": "e6d332cbe71307e4b74b6265fc425843bec88b01",
-      "at": "2026-12-13T03:03:01Z",
+      "sha": "bba84845045994ecfa62b69ef79ac05714317dbc",
+      "at": "2026-12-13T19:31:36Z",
       "approved": "2026-12-13",
       "v": {
-        "slhdsasafe": "177abd4db200"
+        "slhdsasafe": "d0264f2ee8ea"
       },
       "version": {
-        "slhdsasafe": "2"
+        "slhdsasafe": "3"
       },
       "past": [
+        {
+          "sha": "e6d332cbe71307e4b74b6265fc425843bec88b01",
+          "at": "2026-12-13T03:03:01Z",
+          "v": {
+            "slhdsasafe": "177abd4db200"
+          },
+          "version": {
+            "slhdsasafe": "2"
+          }
+        },
         {
           "sha": "8fa0e7a1c7ae745669ee13d8219389c32e9568bc",
           "at": "2026-12-11T01:48:22Z",
