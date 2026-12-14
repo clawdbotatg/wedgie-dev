@@ -30,9 +30,12 @@ export const ABROAD = 2500;
 // Since 12-2026 USPS refuses a label to these countries (error 160449) unless the import tax, the duty and its own fee
 // are paid with it. Measured on the USPS test server, one box, 12-13: the extra is about TAX_PCT of the goods plus this
 // much per country, in cents (Germany $28 on a $67 wedgie, the Netherlands $32, Denmark $64, Andorra $8).
-// Redo: wedgie-shipping label.py --prepay on the test server. Not surveyed yet (USPS quota): countries after LV.
+// The list is USPS's own (faq.usps.com, "Customs Forms: The Basics", the countries with a red asterisk; 16 on 11-1-2026,
+// and it grows). Luxembourg, Malta, Monaco, Portugal, Slovakia and Sweden aren't measured (the test server's quota ran
+// out): their base is a measured country's with the same VAT rate. Redo: wedgie-shipping label.py --prepay, test server.
 export const TAX_PCT = 23;
-export const TAX_BASE: Record<string, number> = { AD: -700, DE: 1300, AT: 1500, FR: 1500, BE: 1700, NL: 1700, ES: 1700, EE: 1800, IT: 1800, FI: 2000, DK: 4900 };
+export const TAX_BASE: Record<string, number> = { AD: -700, DE: 1300, AT: 1500, FR: 1500, BE: 1700, NL: 1700, ES: 1700, EE: 1800, IT: 1800, FI: 2000, DK: 4900,
+  LU: 1300, MT: 1300, MC: 1500, PT: 1800, SK: 1800, SE: 2000 };
 // Over 150 euros of goods the EU's simple import scheme ends and the prepaid tax triples (three wedgies to Germany:
 // $142). So a prepaid-tax order holds at most TAX_MAX of goods.
 export const TAX_MAX = 15000;
