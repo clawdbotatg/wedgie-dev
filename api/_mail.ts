@@ -54,7 +54,7 @@ export async function mailToday(sql: Awaited<ReturnType<typeof db>>, k: keyof ty
   return r.n <= MAIL_DAY[k];
 }
 
-const items = (lines: Line[] | null) => (lines || []).map((l) => `${l.qty} × ${nameOf(l.item)}`).join(", ");
+const items = (lines: Line[] | null) => (lines || []).map((l) => `${l.qty} × ${nameOf(l)}`).join(", ");
 const usd = (c: number) => "$" + (c / 100).toFixed(c % 100 ? 2 : 0);
 const link = async (origin: string, id: string) => `${origin}/order/${id}#${await tokenOf(id)}`;
 

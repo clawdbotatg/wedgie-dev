@@ -262,7 +262,7 @@ export async function checkout(o: Pick<Order, "id" | "cart" | "lines">, origin: 
     f[`line_items[${i}][quantity]`] = String(l.qty);
     f[`line_items[${i}][price_data][currency]`] = "usd";
     f[`line_items[${i}][price_data][unit_amount]`] = String(l.cents);
-    f[`line_items[${i}][price_data][product_data][name]`] = nameOf(l.item);
+    f[`line_items[${i}][price_data][product_data][name]`] = nameOf(l);
   });
   return stripe("checkout/sessions", f) as Promise<{ id: string; url: string }>;
 }

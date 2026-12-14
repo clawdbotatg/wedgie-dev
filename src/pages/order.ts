@@ -8,7 +8,7 @@
 // quotes it again at today's price.
 // An order's token (its proof you made it) stays in this browser and in the link we show; the server keeps
 // only its hash. api/order.ts is the other side.
-import { ITEMS, ITEM_KEYS, FOR_SALE, boxes, noAbroad, MAX_EACH, MAX_BOXES, SHIPS, ABROAD_NOTE, STATES, COUNTRIES, PAY_CHAINS, SHOP_ENS, cartLines, cartCents, nameOf, type Cart, type Item, type ShipTo } from "../shop/catalog";
+import { ITEMS, ITEM_KEYS, FOR_SALE, boxes, noAbroad, overTax, abroadOf, abroadNote, MAX_EACH, MAX_BOXES, SHIPS, STATES, COUNTRIES, PAY_CHAINS, SHOP_ENS, cartLines, cartCents, nameOf, type Cart, type Item, type ShipTo } from "../shop/catalog";
 import { addressQr } from "../safe/qr";
 import { WHY, STAR, wire } from "../shop/why";
 import { seal, SEAL_KEY } from "../shop/seal";
@@ -167,7 +167,7 @@ async function list(box: HTMLElement, say: (s: string, bad?: boolean) => void) {
   };
   yours.forEach(([i, o]) => api({ id: i, token: o.token }).then((v: View) => {
     const row = box.querySelector<HTMLElement>(`[data-id="${i}"]`)!;
-    const items = v.lines ? v.lines.map((l) => `${l.qty} × ${nameOf(l.item)}`).join(", ") : "";
+    const items = v.lines ? v.lines.map((l) => `${l.qty} × ${nameOf(l)}`).join(", ") : "";
     row.querySelector(".o-what")!.textContent = `${items} · ${usd(v.cents)}${o.at ? " · " + new Date(o.at).toLocaleDateString() : ""}`;
     row.querySelector(".o-st")!.textContent = v.delivered_at ? "Delivered" : v.moving_at ? "On the way" : STATUS[v.status] || v.status;
     row.classList.add("st-" + v.status);
@@ -195,7 +195,7 @@ const shipHtml = (pay = "the card processor and the blockchain") => `
       </form>
     </div>`;
 
-function shipForm(box: HTMLElement, say: (s: string, bad?: boolean) => void, onWhere: (abroad: boolean) => void) {
+function shipForm(box: HTMLElement, say: (s: string, bad?: boolean) => void, onWhere: (abroad: Cart["abroad"]) => void) {
   // A real <form> (never submitted) is what makes browsers offer to fill in the saved address.
   const addr = box.querySelector<HTMLFormElement>("#o-addr")!;
   addr.onsubmit = (e) => e.preventDefault();
@@ -206,7 +206,7 @@ function shipForm(box: HTMLElement, say: (s: string, bad?: boolean) => void, onW
     const abroad = country.value !== "US";
     addr.querySelectorAll<HTMLElement>(".us").forEach((e) => (e.hidden = abroad));
     addr.querySelectorAll<HTMLElement>(".abroad").forEach((e) => (e.hidden = !abroad));
-    onWhere(abroad);
+    onWhere(abroadOf(country.value));
   };
   country.addEventListener("change", where);
   where();
@@ -239,7 +239,7 @@ function form(box: HTMLElement, say: (s: string, bad?: boolean) => void) {
           <div class="qty"><button class="btn btn-sm" data-d="-1" aria-label="fewer">−</button><b class="n"></b><button class="btn btn-sm" data-d="1" aria-label="more">+</button></div>
         </div>`).join("")}
       <p class="order-total"><b id="o-total"></b> <span class="fine">shipped. ${esc(SHIPS)}</span></p>
-      <p class="fine">${esc(ABROAD_NOTE)}</p>
+      <p class="fine" id="o-abroad"></p>
       <p class="fine" id="o-lines" hidden></p>
       ${WHY}
     </div>
@@ -266,8 +266,9 @@ function form(box: HTMLElement, say: (s: string, bad?: boolean) => void) {
     wire(box, extra > 0);
     box.querySelector("#o-total")!.textContent = usd(cartCents(cart, extra));
     const lines = cartLines(cart, extra), el = box.querySelector<HTMLElement>("#o-lines")!;
+    box.querySelector("#o-abroad")!.textContent = abroadNote(cart);
     el.hidden = lines.length < 2;
-    el.textContent = lines.map((x) => `${x.qty} × ${nameOf(x.item)} at ${usd(x.cents)}`).join(" + ");
+    el.textContent = lines.map((x) => `${x.qty} × ${nameOf(x)} at ${usd(x.cents)}`).join(" + ");
   };
   box.querySelectorAll<HTMLElement>(".order-line").forEach((l) => l.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.onclick = () => {
     const k = l.dataset.item as Item, d = Number(b.dataset.d);
@@ -280,7 +281,7 @@ function form(box: HTMLElement, say: (s: string, bad?: boolean) => void) {
   })));
   paint();
 
-  const { shipTo: addrOf } = shipForm(box, say, (abroad) => { if (abroad) cart.abroad = true; else delete cart.abroad; paint(); });
+  const { shipTo: addrOf } = shipForm(box, say, (abroad) => { if (abroad) cart.abroad = abroad; else delete cart.abroad; paint(); });
   const card = box.querySelector<HTMLButtonElement>("#o-card")!, crypto = box.querySelector<HTMLButtonElement>("#o-usdc")!;
   const openEl = box.querySelector<HTMLElement>("#o-open")!;
   let shop: { card: boolean; usdc: boolean } = { card: false, usdc: false };
@@ -302,6 +303,7 @@ function form(box: HTMLElement, say: (s: string, bad?: boolean) => void) {
     const s = addrOf();
     if (s && !cartCents(cart, extra)) { say("Pick at least one.", true); return null; }
     if (s && noAbroad(cart)) { say(noAbroad(cart), true); return null; }
+    if (s && overTax(cart, extra)) { say(overTax(cart, extra), true); return null; }
     return s;
   };
   const go = async (pay: "card" | "usdc", b: HTMLButtonElement) => {
@@ -363,7 +365,7 @@ function claim(box: HTMLElement, say: (s: string, bad?: boolean) => void) {
       <p><button class="btn btn-green" id="c-go" disabled>Burn CV for a wedgie</button></p>
       <p class="fine">Can't be undone. By claiming you agree to the <a href="/terms" target="_blank">Terms of Sale</a>.</p>
     </div>`;
-  const { shipTo } = shipForm(box, say, (abroad) => { if (abroad) cart.abroad = true; else delete cart.abroad; });
+  const { shipTo } = shipForm(box, say, (abroad) => { if (abroad) cart.abroad = true; else delete cart.abroad; });   // a claim is free: no shipping, no tax line
   const $ = (id: string) => box.querySelector<HTMLElement>("#" + id)!;
   const connectB = $("c-connect") as HTMLButtonElement, go = $("c-go") as HTMLButtonElement, leftEl = $("c-left");
   const ids = $("c-ids"), pill = $("c-wallet"), stats = $("c-stats");
@@ -482,7 +484,7 @@ function claim(box: HTMLElement, say: (s: string, bad?: boolean) => void) {
 
 // ---- one order ----
 const WHYNOT = [["price", "Price"], ["time", "Ran out of time"], ["pay", "Couldn't pay"], ["looking", "Just looking"]];
-type View = { id: string; cart: Cart; lines: { item: Item | "ship"; qty: number; cents: number }[] | null; cents: number; pay: string; status: string; chain: number | null; usdc: string | null; payTo?: string;
+type View = { id: string; cart: Cart; lines: { item: Item | "ship"; qty: number; cents: number; tax?: number }[] | null; cents: number; pay: string; status: string; chain: number | null; usdc: string | null; payTo?: string;
   tracking: string | null; url?: string; why?: string; left?: number; got?: string; checking?: boolean;
   created: string; paid_at: string | null; shipped_at: string | null; moving_at?: string | null; delivered_at?: string | null; note?: string };
 
@@ -513,7 +515,7 @@ function status(id: string, box: HTMLElement, say: (s: string, bad?: boolean) =>
     if (now === shown) return;     // polling: don't wipe a half-pasted transaction hash
     shown = now;
     const c = v.chain ? PAY_CHAINS[v.chain] : null;
-    const items = v.lines ? v.lines.map((l) => `${l.qty} × ${esc(nameOf(l.item))} at ${usd(l.cents)}`).join(", ")
+    const items = v.lines ? v.lines.map((l) => `${l.qty} × ${esc(nameOf(l))} at ${usd(l.cents)}`).join(", ")
       : (Object.keys(ITEMS) as Item[]).filter((k) => v!.cart[k]).map((k) => `${v!.cart[k]} × ${esc(ITEMS[k].name)}`).join(", ");
     let h = `<div class="safe-box recess"><h2>Order ${esc(v.id)}</h2><p>${items} · <b>${v.pay === "cv" ? "claimed with CV" : usd(v.cents)}</b> shipped</p>`;
     if (v.status === "new" && v.pay === "card") h += `<p>Not paid yet. This price holds for <b class="o-left"></b>.</p>${v.url ? `<p><a class="btn" href="${esc(v.url)}">Pay by card</a></p>` : ""}`;

@@ -1,6 +1,7 @@
 // What the shop sells. Read by the order page and by the server (api/), so a price lives in one place.
 // Prices are US dollars in cents, US shipping included (Ground Advantage is ~$6). Outside the US: a flat ABROAD
-// per order (USPS international is $16-30; wedgie-shipping README). The buyer pays any import tax.
+// per order (USPS First-Class International is $18-26 for one box, 12-13). The buyer pays any import tax on arrival,
+// except where USPS makes us prepay it on the label (TAX_BASE): there it's on the bill.
 export const ATOMIC = 1000;   // what the battery, its board and the red base add (Austin, 11-19)
 export const ITEMS = {
   wedgie: { name: "wedgie", what: "Assembled: pico, screen, chip, and case, plus a USB cable (USB-C and USB-A). Plug it in and go.", cents: 6700 },
@@ -22,9 +23,23 @@ export const NOT_FOR_SALE = "The atomic wedgie isn't for sale right now.";
 export const MANY: Record<Item, string> = { wedgie: "wedgies", kit: "kits", atomic: "atomic wedgies", atomickit: "atomic wedgie kits" };
 /** Boxes in a cart, all kinds together. A cart from before a kind existed has no count for it: 0. */
 export const boxes = (c: Partial<Record<Item, number>>) => ITEM_KEYS.reduce((t, k) => t + (c[k] || 0), 0);
-export type Cart = Record<Item, number> & { abroad?: boolean };   // abroad: ships outside the US (only that bit, never the country)
+// abroad: ships outside the US. true, or the country's TAX_BASE where the import tax is prepaid. Never the country itself.
+export type Cart = Record<Item, number> & { abroad?: boolean | number };
 export const MAX_EACH = 3, MAX_BOXES = 3;   // per order, every kind together (one person can't hold all the stock)
-export const ABROAD = 2000;
+export const ABROAD = 2500;
+// Since 12-2026 USPS refuses a label to these countries (error 160449) unless the import tax, the duty and its own fee
+// are paid with it. Measured on the USPS test server, one box, 12-13: the extra is about TAX_PCT of the goods plus this
+// much per country, in cents (Germany $28 on a $67 wedgie, the Netherlands $32, Denmark $64, Andorra $8).
+// Redo: wedgie-shipping label.py --prepay on the test server. Not surveyed yet (USPS quota): countries after LV.
+export const TAX_PCT = 23;
+export const TAX_BASE: Record<string, number> = { AD: -700, DE: 1300, AT: 1500, FR: 1500, BE: 1700, NL: 1700, ES: 1700, EE: 1800, IT: 1800, FI: 2000, DK: 4900 };
+// Over 150 euros of goods the EU's simple import scheme ends and the prepaid tax triples (three wedgies to Germany:
+// $142). So a prepaid-tax order holds at most TAX_MAX of goods.
+export const TAX_MAX = 15000;
+export const TAX_MAX_NOTE = "Customs limit: up to $150 of wedgies per order to this country. Make two orders for more.";
+/** What a cart to this country carries as `abroad`. */
+export const abroadOf = (country: string): Cart["abroad"] => (country === "US" ? undefined : TAX_BASE[country] ?? true);
+const taxed = (c: Partial<Cart>): c is { abroad: number } => typeof c.abroad === "number";
 export const SHIPS = "Ships within a week.";
 // A battery inside can go abroad, but the label must carry hazmat codes the label script doesn't send yet
 // (wedgie-shipping label.py; USPS Pub 52, Packaging Instruction 9E), and some countries refuse batteries. Until then: US only.
@@ -32,7 +47,10 @@ export const US_ONLY: Item[] = ["atomic", "atomickit"];
 export const US_ONLY_NOTE = "Atomic wedgies ship in the US only for now (there's a battery inside).";
 /** Why this cart can't go abroad, or "". */
 export const noAbroad = (c: Partial<Cart>) => (c.abroad && US_ONLY.some((k) => (c[k] || 0) > 0) ? US_ONLY_NOTE : "");
-export const ABROAD_NOTE = "Outside the US: $20 shipping. You pay any import tax when it arrives.";
+export const ABROAD_NOTE = "Outside the US: $25 shipping. You pay any import tax when it arrives.";
+export const TAXED_NOTE = "$25 shipping, plus the import tax: your country wants it paid up front. Nothing to pay when it arrives.";
+/** The line under the total. */
+export const abroadNote = (c: Partial<Cart>) => (taxed(c) ? TAXED_NOTE : ABROAD_NOTE);
 
 // The price follows demand: each box sold adds BUMP to the next one (every kind together: an atomic sale raises a plain wedgie too). That extra
 // melts away evenly, all of it 24 hours after the last sale, so a quiet day is back at $67. Whole cents,
@@ -46,8 +64,10 @@ export function extraAt(sales: Sale[], now: number) {
   for (const s of [...sales].sort((a, b) => a.at - b.at)) { e = melt(s.at - t) + BUMP * s.n; t = s.at; }
   return melt(now - t);
 }
-export type Line = { item: Item | "ship"; qty: number; cents: number };
-export const nameOf = (i: Line["item"]) => i === "ship" ? "Shipping outside the US" : ITEMS[i].name;
+// The "ship" line: shipping, plus the prepaid import tax (`tax`, part of its cents) where there is one. One line, so
+// everything that skips "ship" (the customs form in wedgie-shipping label.py) still sees only the goods.
+export type Line = { item: Item | "ship"; qty: number; cents: number; tax?: number };
+export const nameOf = (l: Pick<Line, "item" | "tax">) => l.item !== "ship" ? ITEMS[l.item].name : l.tax ? "Shipping and import tax outside the US" : "Shipping outside the US";
 export function cartLines(c: Cart, extra: number): Line[] {
   const lines: Line[] = [];
   let x = extra;
@@ -55,15 +75,21 @@ export function cartLines(c: Cart, extra: number): Line[] {
     const cents = ITEMS[k].cents + x, last = lines[lines.length - 1];
     if (last?.item === k && last.cents === cents) last.qty++; else lines.push({ item: k, qty: 1, cents });
   }
-  if (c.abroad) lines.push({ item: "ship", qty: 1, cents: ABROAD });
+  if (taxed(c)) {
+    const goods = lines.reduce((t, l) => t + l.qty * l.cents, 0), tax = Math.max(500, c.abroad + Math.ceil(goods * TAX_PCT / 100));
+    lines.push({ item: "ship", qty: 1, cents: ABROAD + tax, tax });
+  } else if (c.abroad) lines.push({ item: "ship", qty: 1, cents: ABROAD });
   return lines;
 }
+/** Why this cart is too much for a prepaid-tax country, or "". */
+export const overTax = (c: Cart, extra: number) =>
+  (taxed(c) && cartLines(c, extra).reduce((t, l) => t + (l.item === "ship" ? 0 : l.qty * l.cents), 0) > TAX_MAX ? TAX_MAX_NOTE : "");
 export const cartCents = (c: Cart, extra: number) => cartLines(c, extra).reduce((t, l) => t + l.qty * l.cents, 0);
 export function cartOk(c: unknown): c is Cart {
   const o = c as Record<string, unknown>;
   if (!o || typeof o !== "object") return false;
   const ns = ITEM_KEYS.map((k) => o[k] ?? 0);   // a page loaded before a kind existed doesn't send it
-  if (o.abroad !== undefined && typeof o.abroad !== "boolean") return false;
+  if (o.abroad !== undefined && typeof o.abroad !== "boolean" && !Object.values(TAX_BASE).includes(o.abroad as number)) return false;
   return ns.every((n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MAX_EACH) && ns.some((n) => (n as number) > 0)
     && ns.reduce((t: number, n) => t + (n as number), 0) <= MAX_BOXES;
 }
