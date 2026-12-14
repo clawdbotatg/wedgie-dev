@@ -278,6 +278,8 @@ html, body { overflow-x: clip; }
 .orders-btn { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex-shrink: 0; height: 46px; padding: 0 18px 0 14px; border-radius: 999px; text-decoration: none;
   margin-left: auto; font-weight: 900; font-size: 16px; color: var(--ink); background: var(--shell); box-shadow: var(--shell-shadow); transition: transform .08s; }
 .orders-btn:active { transform: translateY(2px); }
+/* No Orders or Sign in button (the staging site has no shop): the same push to the right, from what comes next */
+.top:not(:has(.orders-btn)) .top-safes:not([hidden]), .top:not(:has(.orders-btn)) .top-safes[hidden] + .connect-btn { margin-left: auto; }
 /* The wedgie's Safes beside Connected (main.ts): blockie + dollars, a tap opens that Safe */
 .top-safes { display: flex; gap: 8px; flex-shrink: 0; }
 .top-safes[hidden] { display: none; }
