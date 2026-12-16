@@ -12,6 +12,7 @@
 #   #boot,<n>,<version>,<board>
 #   <seconds since boot>,<usb 0/1>,<mV loaded>,<mV at rest, 0 = not read>,<temp C>,<load 0/1>
 #   #flat,<seconds>,<mV>        it stopped itself: empty (batt-4)
+#   #full,<seconds>,<mV>        on USB, the plug stopped rising: the charger is done (batt-5)
 # batt-4, to see how hard the charger pulls and to stop hurting the cell:
 #  - on USB the reading is the plug's voltage, and the charger pulling current drags it down. A line every 10 s for
 #    the first 30 min on USB (the charge), and once a minute the load drops for 0.3 s there too: how far the plug
@@ -21,6 +22,9 @@
 #    it writes "#flat,<seconds>,<mV>", turns everything off and waits for USB. A boot on a battery already that
 #    low goes straight there, with no log line.
 #  - under 2500 mV with no USB is a dying battery (it was logged as USB).
+# batt-5: on USB it says CHARGE, then FULL. A guess from the plug's voltage, the only thing it can read there: the
+# charger drags the plug down and lets go in steps as it eases off (one board's log: up 175 mV over 49 min, flat
+# after). No new high (6 mV or more) for FULL_S = full. A board with no battery says FULL too.
 # Ctrl-C is left on: any computer may stop it and read the file.
 # What a computer types is read and thrown away (batt-3): unread, 260 bytes of it fill MicroPython's input
 # buffer and Ctrl-C can't get in any more (wedgie.dev's hellos did that: the page never got the log).
@@ -28,7 +32,7 @@
 import sys, os, gc, time, machine, framebuf, micropython
 from machine import Pin, SPI, ADC, PWM
 
-VERSION = "batt-4"
+VERSION = "batt-5"
 DC, CS, SCK, MOSI, RST, BL = 8, 9, 10, 11, 12, 13
 KEY_A, KEY_B = 15, 17
 LOG, OLD = "batt.csv", "batt.old.csv"
@@ -38,6 +42,7 @@ REST_S = 60
 CHARGE_S, CHARGE_LOG_S = 1800, 10     # the first half hour on USB: a line every 10 s
 FLAT_MV = 2800          # under load, two readings running: empty. A test ends here
 BOOT_FLAT_MV = 3100     # at rest, at boot: too empty to start
+FULL_S, FULL_MV = 900, 6    # on USB: the plug hasn't climbed 6 mV in 15 min = the charger is done
 # mV at VSYS -> percent: the wedgie firmware's own table (firmware/power.py, 0.3.89), so this shows what
 # a wedgie would.
 CURVE = ((3700, 100), (3600, 90), (3520, 80), (3450, 70), (3390, 60), (3340, 50), (3300, 40),
@@ -283,6 +288,8 @@ usb = None              # None: not read yet
 since = 0               # when this stretch (on battery, or on USB) began
 mv = rest = sag = lo = first = rlog = 0
 low = 0                 # readings in a row under FLAT_MV
+top = top_t = 0         # on USB: the plug's highest reading, and when it last climbed
+full = False
 temp = 0
 hist = []               # (seconds, mV) every LOG_S on battery, the last 10: the drop per minute
 next_log = next_rest = 0
@@ -320,10 +327,13 @@ def draw(now):
     big(s, 234 - 16 * len(s), 6, WHITE, 2)
     rows = []
     if usb:
-        big("USB", 48, 40, BLUE, 6)
+        if full:
+            big("FULL", 56, 44, GREEN, 4)
+        else:
+            big("CHARGE", 24, 44, BLUE, 4)
         big("%d mV" % mv, (240 - 24 * len("%d mV" % mv)) // 2, 100, INK, 3)
-        rows.append(("the plug, not", GREY))
-        rows.append(("the battery", GREY))
+        rows.append(("plug, not batt", GREY))
+        rows.append(("steady " + hm(now - top_t), GREY))
         if last:
             rows.append(("last run " + hm(last[0]), INK))
             rows.append(("%d > %d mV" % (last[1], last[2]), INK))
@@ -388,12 +398,19 @@ while True:
             usb, since, mv = u, now, v
             first = lo = v
             rest = sag = rlog = 0
+            top, top_t, full = v, now, False
             hist = []
             next_rest = now + 5
             next_log = now
         mv = v if changed else (mv * 3 + v) // 4
         if not usb:
             lo = min(lo, mv)
+        elif mv >= top + FULL_MV or mv < top - 40:      # it climbed, or something changed (the load, the cable)
+            top, top_t = mv, now
+            full = False
+        elif not full and now - top_t >= FULL_S:
+            full = True
+            log("#full,%d,%d" % (now, mv))
         if load and now >= next_rest:
             next_rest = now + REST_S
             rlog = rest = measure_rest()    # rlog: it goes in the next log line. On USB: the plug, load off

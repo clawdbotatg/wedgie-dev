@@ -89,6 +89,8 @@ def boots(text):
             out.append(cur)
         elif l.startswith("#flat") and cur is not None:
             cur["rows"].append([int(l.split(",")[1]), 1, 0, 0, 0, 0])        # it stopped itself at empty (batt-4): reads as a dead battery below
+        elif l.startswith("#full") and cur is not None:
+            cur.setdefault("full", []).append(int(l.split(",")[1]))             # batt-5: it said FULL then
         elif l and cur is not None:
             try:
                 cur["rows"].append([int(x) for x in l.split(",")])
@@ -116,15 +118,17 @@ def charges(bs):
                         done = x[0]
                 rs = [x[3] - x[2] for x in seg if x[3] and x[5]]
                 ld = sorted(rs)[len(rs) // 2] if rs else 0
-                out.append((b["n"], (seg[-1][0] - seg[0][0]) / 60, top, top - low, (done - seg[0][0]) / 60, ld))
+                fl = [t for t in b.get("full", []) if seg[0][0] <= t <= seg[-1][0] + 30]
+                out.append((b["n"], (seg[-1][0] - seg[0][0]) / 60, top, top - low, (done - seg[0][0]) / 60, ld,
+                            "%d" % ((fl[0] - seg[0][0]) / 60) if fl else "-"))
             seg = []
     if not out:
         return
     print("charges (on USB the reading is the plug, not the battery):")
-    print("boot  USB min  plug settles  charger drags it  for min  load drags it  charger/load")
-    for n, mins, top, dip, t, ld in out:
+    print("boot  USB min  plug settles  charger drags it  for min  load drags it  said FULL at min  charger/load")
+    for n, mins, top, dip, t, ld, fl in out:
         k = "%4.1fx (~%d mA)" % (dip / ld, dip * 75 // ld) if ld > 5 and dip > 25 else "-"
-        print("%4d  %7.0f  %12d  %13d mV  %7.1f  %10s mV  %s" % (n, mins, top, max(dip, 0), t if dip > 25 else 0, ld or "-", k))
+        print("%4d  %7.0f  %12d  %13d mV  %7.1f  %10s mV  %16s  %s" % (n, mins, top, max(dip, 0), t if dip > 25 else 0, ld or "-", fl, k))
 
 
 def summary(text):
