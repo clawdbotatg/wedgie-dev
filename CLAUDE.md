@@ -25,6 +25,8 @@ Ours, not linked anywhere. Puts a special firmware on a wedgie (BOOTSEL, like /r
 plain MicroPython, no wedgie firmware. It never sleeps, burns all the power it can (backlight, screen pushed non-stop, both
 cores, 250 MHz), shows the battery and logs it to `batt.csv` every 30 s. The page (`src/pages/batt.ts`) reads the log back
 and draws each run. Test: `node tools/battchip.mjs --shots <dir>` (virtual chip, ~45 min; one core, so not the load). Back to a wedgie: /reset.
+**"Look at the battery log":** `uv run -q --with pyserial python3 tools/battlog.py` reads it off the plugged-in board, keeps it in
+`~/wedgie-batt/` and prints every run (minutes to 3300/3000/2800 mV). Only the full-to-flat runs compare.
 
 ## The atomic wedgie (wedgie.dev/atomic)
 
