@@ -11,6 +11,16 @@
 # battery; wedgie.dev/batt reads it back and draws it.
 #   #boot,<n>,<version>,<board>
 #   <seconds since boot>,<usb 0/1>,<mV loaded>,<mV at rest, 0 = not read>,<temp C>,<load 0/1>
+#   #flat,<seconds>,<mV>        it stopped itself: empty (batt-4)
+# batt-4, to see how hard the charger pulls and to stop hurting the cell:
+#  - on USB the reading is the plug's voltage, and the charger pulling current drags it down. A line every 10 s for
+#    the first 30 min on USB (the charge), and once a minute the load drops for 0.3 s there too: how far the plug
+#    rises with the load off, against how far the charger drags it, says how hard the charger pulls
+#    (tools/battlog.py does the sum).
+#  - empty is FLAT_MV under load, not the cell's own cut-off (~2300 mV, 20-60 restarts at full load after it):
+#    it writes "#flat,<seconds>,<mV>", turns everything off and waits for USB. A boot on a battery already that
+#    low goes straight there, with no log line.
+#  - under 2500 mV with no USB is a dying battery (it was logged as USB).
 # Ctrl-C is left on: any computer may stop it and read the file.
 # What a computer types is read and thrown away (batt-3): unread, 260 bytes of it fill MicroPython's input
 # buffer and Ctrl-C can't get in any more (wedgie.dev's hellos did that: the page never got the log).
@@ -18,13 +28,16 @@
 import sys, os, gc, time, machine, framebuf, micropython
 from machine import Pin, SPI, ADC, PWM
 
-VERSION = "batt-3"
+VERSION = "batt-4"
 DC, CS, SCK, MOSI, RST, BL = 8, 9, 10, 11, 12, 13
 KEY_A, KEY_B = 15, 17
 LOG, OLD = "batt.csv", "batt.old.csv"
 LOG_MAX = 300000        # bytes; then batt.csv becomes batt.old.csv
 LOG_S = 30
 REST_S = 60
+CHARGE_S, CHARGE_LOG_S = 1800, 10     # the first half hour on USB: a line every 10 s
+FLAT_MV = 2800          # under load, two readings running: empty. A test ends here
+BOOT_FLAT_MV = 3100     # at rest, at boot: too empty to start
 # mV at VSYS -> percent: the wedgie firmware's own table (firmware/power.py, 0.3.89), so this shows what
 # a wedgie would.
 CURVE = ((3700, 100), (3600, 90), (3520, 80), (3450, 70), (3390, 60), (3340, 50), (3300, 40),
@@ -186,7 +199,8 @@ def scan():
         with open(LOG) as f:
             for ln in f:
                 if ln.startswith("#"):
-                    boots += 1
+                    if ln.startswith("#boot"):
+                        boots += 1
                     if seg:
                         last, seg = seg, None
                     continue
@@ -235,6 +249,32 @@ def hm(s):
     return "%dh%02dm" % (s // 3600, s // 60 % 60) if s >= 3600 else "%dm%02ds" % (s // 60, s % 60)
 
 
+def flat(say=True):
+    """Empty: load off, screen off, the clock down, until USB. Then a fresh start."""
+    _on[0] = 0
+    if led:
+        led.value(0)
+    if say:
+        fb.fill(WHITE)
+        big("FLAT", 56, 60, RED, 4)
+        big("plug it in", 40, 130, INK, 2)
+        push()
+        time.sleep_ms(3000)
+    bl.duty_u16(0)
+    cmd(0x28)
+    cmd(0x10)
+    try:
+        machine.freq(48000000)
+    except Exception:
+        pass
+    while vbus.value() == 0 and read_mv() < 4500:
+        time.sleep_ms(1000)
+    machine.reset()
+
+
+if vbus.value() == 0 and read_mv() < BOOT_FLAT_MV:
+    flat(False)                 # the cell cut out, came back a little and booted it: don't pull on it again
+
 boots, last = scan()
 log("#boot,%d,%s,%s" % (boots + 1, VERSION, sys.implementation._machine.replace(",", " ")))
 t0 = time.time()
@@ -242,6 +282,7 @@ load = True
 usb = None              # None: not read yet
 since = 0               # when this stretch (on battery, or on USB) began
 mv = rest = sag = lo = first = rlog = 0
+low = 0                 # readings in a row under FLAT_MV
 temp = 0
 hist = []               # (seconds, mV) every LOG_S on battery, the last 10: the drop per minute
 next_log = next_rest = 0
@@ -281,8 +322,8 @@ def draw(now):
     if usb:
         big("USB", 48, 40, BLUE, 6)
         big("%d mV" % mv, (240 - 24 * len("%d mV" % mv)) // 2, 100, INK, 3)
-        rows.append(("can't read it", GREY))
-        rows.append(("while on USB", GREY))
+        rows.append(("the plug, not", GREY))
+        rows.append(("the battery", GREY))
         if last:
             rows.append(("last run " + hm(last[0]), INK))
             rows.append(("%d > %d mV" % (last[1], last[2]), INK))
@@ -338,7 +379,7 @@ while True:
         tick = now
         fps, frames = frames, 0
         v = read_mv()
-        u = vbus.value() == 1 or not (2500 < v < 4500)
+        u = vbus.value() == 1 or v >= 4500      # (a clone whose GP24 isn't VBUS reads USB's ~4.8 V)
         temp = read_temp()
         changed = u != usb
         if changed:
@@ -353,17 +394,22 @@ while True:
         mv = v if changed else (mv * 3 + v) // 4
         if not usb:
             lo = min(lo, mv)
-        if not usb and load and now >= next_rest:
+        if load and now >= next_rest:
             next_rest = now + REST_S
-            rlog = rest = measure_rest()    # rlog: it goes in the next log line
+            rlog = rest = measure_rest()    # rlog: it goes in the next log line. On USB: the plug, load off
             sag = max(0, rest - mv)
+        low = low + 1 if not usb and load and mv < FLAT_MV else 0
+        if low >= 2:
+            log("%d,0,%d,0,%d,1" % (now, mv, temp))
+            log("#flat,%d,%d" % (now, mv))
+            flat()
         if now >= next_log:
-            next_log = now + LOG_S
+            next_log = now + (CHARGE_LOG_S if usb and now - since < CHARGE_S else LOG_S)
             if not usb:
                 hist.append((now, mv))
                 if len(hist) > 10:
                     hist.pop(0)
-            log("%d,%d,%d,%d,%d,%d" % (now, 1 if usb else 0, mv, 0 if usb else rlog, temp, 1 if load else 0))
+            log("%d,%d,%d,%d,%d,%d" % (now, 1 if usb else 0, mv, rlog, temp, 1 if load else 0))
             rlog = 0
             gc.collect()
         draw(now)

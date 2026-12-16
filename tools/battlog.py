@@ -2,8 +2,14 @@
 """The battery log (wedgie.dev/batt, public/device/batt.py) off a plugged-in board, saved and summed up.
     uv run -q --with pyserial python3 tools/battlog.py            read it, save ~/wedgie-batt/batt-<when>.csv, print the runs
     python3 tools/battlog.py --file batt.csv                      the same from a file (the page's Save batt.csv)
+    ... tools/battlog.py --install public/device/batt.py           put that battery firmware on it (its log stays), then read
 A run = a stretch on battery of 10 min or more. Compare the ones that started full and ran flat: a battery
 that's wearing out reaches 3000 mV sooner each time.
+A charge = a stretch on USB right after one. On USB the board reads the plug, not the battery: the charger pulling
+current drags the plug down, and it comes back up when the charger eases off. From batt-4 the load also drops for
+0.3 s once a minute on USB: "charger/load" is how far the charger drags the plug against how far the load does,
+so about how many times the load's current the charger takes. The load is about 75 mA from USB (a 100 mAh cell
+runs it an hour), so x that, roughly, is mA into the charger. Rough: a wall plug that holds its voltage hides it.
 Sends Ctrl-C at once and nothing before it: a board on batt-1/2 goes deaf after 260 unread bytes (batt.py)."""
 import sys, os, re, time
 
@@ -48,11 +54,28 @@ def read():
         sys.exit("battlog: it takes no bytes (deaf: its input buffer is full). Press RESET on it, then run this again.")
     if b"raw REPL" not in until(b"raw REPL; CTRL-B to exit\r\n>", 8):
         sys.exit("battlog: no MicroPython answered")
+    new = "--install" in sys.argv
+    if new:
+        src = open(sys.argv[sys.argv.index("--install") + 1], "rb").read()
+        s.write(b"_f = open('main.py', 'wb')\n\x04")
+        until(b"\x04>", 5)
+        for i in range(0, len(src), 200):
+            s.write(b"_f.write(" + repr(src[i:i + 200]).encode() + b")\n\x04")
+            if b"Traceback" in until(b"\x04>", 5):
+                sys.exit("battlog: writing main.py failed")
+        s.write(b"_f.close()\nimport os\nprint(os.stat('main.py')[6])\n\x04")
+        got = until(b"\x04>", 5)
+        if str(len(src)).encode() not in got:
+            sys.exit("battlog: main.py is the wrong size on it: %r" % got)
+        print("installed", sys.argv[sys.argv.index("--install") + 1], "(%d bytes)" % len(src))
     s.write(READ + b"\x04")
     b = until(b"\x04", 120)
-    s.write(b"\x02")
-    time.sleep(0.05)
-    s.write(b"exec(open('main.py').read())\r")      # the battery firmware again: it carries on
+    if new:
+        s.write(b"import machine\nmachine.reset()\n\x04")       # a clean start on the new one
+    else:
+        s.write(b"\x02")
+        time.sleep(0.05)
+        s.write(b"exec(open('main.py').read())\r")      # the battery firmware again: it carries on
     b = b.replace(b"\r", b"")
     return (b[2:] if b.startswith(b"OK") else b).split(b"\x04")[0].decode()
 
@@ -64,12 +87,44 @@ def boots(text):
             p = l.split(",")
             cur = {"n": int(p[1]), "ver": p[2], "rows": []}
             out.append(cur)
+        elif l.startswith("#flat") and cur is not None:
+            cur["rows"].append([int(l.split(",")[1]), 1, 0, 0, 0, 0])        # it stopped itself at empty (batt-4): reads as a dead battery below
         elif l and cur is not None:
             try:
                 cur["rows"].append([int(x) for x in l.split(",")])
             except ValueError:
                 pass
     return out
+
+
+def charges(bs):
+    """Each stretch on USB of 5 min or more: where the plug sat, how long the charger dragged it down, how hard."""
+    out = []
+    for b in bs:
+        seg = []
+        for r in b["rows"] + [None]:
+            if r and r[1] == 1 and r[2] >= 2500:
+                seg.append(r)
+                continue
+            if len(seg) >= 10 and seg[-1][0] - seg[0][0] >= 300:
+                mv = sorted(x[2] for x in seg[len(seg) * 2 // 3:])
+                top = mv[len(mv) // 2]                    # where the plug settles: the last third's middle
+                low = min(x[2] for x in seg[:max(3, len(seg) // 3)])
+                done = seg[0][0]
+                for x in seg:                              # the last time it was 25 mV or more under that
+                    if x[2] < top - 25:
+                        done = x[0]
+                rs = [x[3] - x[2] for x in seg if x[3] and x[5]]
+                ld = sorted(rs)[len(rs) // 2] if rs else 0
+                out.append((b["n"], (seg[-1][0] - seg[0][0]) / 60, top, top - low, (done - seg[0][0]) / 60, ld))
+            seg = []
+    if not out:
+        return
+    print("charges (on USB the reading is the plug, not the battery):")
+    print("boot  USB min  plug settles  charger drags it  for min  load drags it  charger/load")
+    for n, mins, top, dip, t, ld in out:
+        k = "%4.1fx (~%d mA)" % (dip / ld, dip * 75 // ld) if ld > 5 and dip > 25 else "-"
+        print("%4d  %7.0f  %12d  %13d mV  %7.1f  %10s mV  %s" % (n, mins, top, max(dip, 0), t if dip > 25 else 0, ld or "-", k))
 
 
 def summary(text):
@@ -114,6 +169,7 @@ def summary(text):
                 usb += r[0] - prev
             if r:
                 prev = r[0]
+    charges(bs)
     print("%d boots lasted under a minute (a flat battery restarting over and over)" % loops)
     if len(flat) >= 4:
         h = len(flat) // 2
