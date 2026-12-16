@@ -12,11 +12,13 @@
 #   #boot,<n>,<version>,<board>
 #   <seconds since boot>,<usb 0/1>,<mV loaded>,<mV at rest, 0 = not read>,<temp C>,<load 0/1>
 # Ctrl-C is left on: any computer may stop it and read the file.
+# What a computer types is read and thrown away (batt-3): unread, 260 bytes of it fill MicroPython's input
+# buffer and Ctrl-C can't get in any more (wedgie.dev's hellos did that: the page never got the log).
 # Hold red (B) while it starts: no 250 MHz, no core 1 (if either one ever makes a board misbehave).
 import sys, os, gc, time, machine, framebuf, micropython
 from machine import Pin, SPI, ADC, PWM
 
-VERSION = "batt-2"
+VERSION = "batt-3"
 DC, CS, SCK, MOSI, RST, BL = 8, 9, 10, 11, 12, 13
 KEY_A, KEY_B = 15, 17
 LOG, OLD = "batt.csv", "batt.old.csv"
@@ -307,8 +309,25 @@ def draw(now):
     fb.text("%d fps %d MHz %s%s" % (fps, machine.freq() // 1000000, VERSION, " safe" if SAFE else ""), 4, 231, GREY)
 
 
+try:
+    import select
+    _in = select.poll()
+    _in.register(sys.stdin, select.POLLIN)
+except Exception:
+    _in = None
+
+
+def drain():
+    """Throw away what a computer typed, so Ctrl-C always gets through."""
+    n = 0
+    while _in and n < 64 and _in.poll(0):
+        sys.stdin.read(1)
+        n += 1
+
+
 set_load(True)
 while True:
+    drain()
     now = time.time() - t0
     k = key.value()
     if k == 0 and was_key:

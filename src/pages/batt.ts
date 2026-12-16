@@ -114,6 +114,7 @@ export function batt(main: HTMLElement) {
     $("b-actions").innerHTML = `<p class="fine">Can't see USB here. Open wedgie.dev/batt in Chrome or Edge on a computer.</p>`;
     return;
   }
+  W.askBriefly();               // a board running the battery firmware must not be sent many hellos (wedgies.ts)
   let card: ReturnType<typeof setupCard> | null = null;
   $("b-actions").innerHTML = `<button class="btn btn-green" id="b-find">Find it</button>
     <p class="fine">Chrome lists it as <b>RP2 Boot</b> or <b>RP2350 Boot</b>.</p>`;

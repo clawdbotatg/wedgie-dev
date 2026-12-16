@@ -163,6 +163,13 @@ async function identify(w: Wedgie) {
 // the connect listener waits before identifying, why identify retries a port that won't open yet, and
 // why nothing here soft-resets a wedgie: a soft reset used to re-add the drive, drop the port, and
 // the replug got identified again (a restart loop). See firmware/boot.py.
+// wedgie.dev/batt: the battery firmware (public/device/batt.py) never reads its USB. Up to batt-2 every hello we
+// send sits in MicroPython's 260-byte input buffer, and once that's full the board can't hear Ctrl-C either (it
+// only sees Ctrl-C on the way into that buffer): 20 s of hellos (~670 bytes) left it deaf until a reset (Austin,
+// 12-16: "Read its log" never found it). That page asks 6 times (144 bytes), then goes to the REPL.
+let fewHellos = false;
+export function askBriefly() { fewHellos = true; }
+
 function talk(w: Wedgie) {
   return withRepl(w, async (r) => {
     await new Promise((res) => setTimeout(res, 150));
@@ -174,7 +181,7 @@ function talk(w: Wedgie) {
     const text = r.onText;
     r.onText = (s) => { seen = (seen + s).slice(-400); text?.(s); };
     const repl = () => /type":"hello"|>>>|raw REPL/.test(seen);
-    for (let i = 0, end = Date.now() + 20000; !h && (i < 6 || (!repl() && Date.now() < end)); i++) h = await r.hello(700);
+    for (let i = 0, end = Date.now() + 20000; !h && (i < 6 || (!fewHellos && !repl() && Date.now() < end)); i++) h = await r.hello(700);
     r.onText = text;
     if (!h) {
       let got: any = null;
