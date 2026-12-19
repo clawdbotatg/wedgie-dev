@@ -1728,9 +1728,12 @@ export function safe(main: HTMLElement) {
       await send(c, Pq.BOTH_FACTORY, Pq.ensureData(pqPk, cv), say);
       if (!(await hasCode(c, both)) && (await sleep(4000), !(await hasCode(c, both)))) throw new Error("The new owner contract didn't show up. Try again.");
     }
-    if (!i.owners.some((o) => eqA(o, both))) { await propose(safeTx(safeAddr, "0", E.addOwnerData(both, 1)), "wedgie", `add owner ${short(both)} (both keys)`); return; }
+    // the Safe's own threshold in both steps: a hard 1 here made a 2-of-2 Safe 1-of-2 (a TLA-ts model check, 12-19)
+    const th = i.threshold;
+    if (!i.owners.some((o) => eqA(o, both))) { await propose(safeTx(safeAddr, "0", E.addOwnerData(both, th)), "wedgie", `add owner ${short(both)} (both keys), ${th} must sign`); return; }
     const at = i.owners.findIndex((o) => eqA(o, old));      // the wedgie signs with the both-keys owner when it is one (sign order, below)
-    await propose(safeTx(safeAddr, "0", E.removeOwnerData(at ? i.owners[at - 1] : E.SENTINEL, old, 1)), "wedgie", `remove owner ${short(old)}: both keys must sign after`);
+    const left = Math.min(th, i.owners.length - 1);
+    await propose(safeTx(safeAddr, "0", E.removeOwnerData(at ? i.owners[at - 1] : E.SENTINEL, old, left)), "wedgie", `remove owner ${short(old)}: then ${left} must sign, the wedgie with both keys`);
   }
 
   // ---- owners and threshold: proposed by the wedgie if it's an owner, else the wallet ----
@@ -2127,7 +2130,7 @@ export function safe(main: HTMLElement) {
       if (!(await hasCode(chain, slots[0]))) { deployed[chain] = false; throw new Error(`This key's owner contract isn't on ${CHAINS[chain].name}. Make a Safe there first.`); }
       // every Safe here needs both keys: the one key alone signs one thing, adding the owner that needs both
       if (V.bothOnly && !eqA(slots[0], pqBoth())) {
-        const move = !!pqBoth() && eqA(t.to, at) && BigInt(t.value || 0) === 0n && +t.operation === 0 && (t.data || "0x").toLowerCase() === E.addOwnerData(pqBoth(), 1).toLowerCase();
+        const move = !!pqBoth() && eqA(t.to, at) && BigInt(t.value || 0) === 0n && +t.operation === 0 && owners.some((_, k) => (t.data || "0x").toLowerCase() === E.addOwnerData(pqBoth(), k + 1).toLowerCase());
         if (!move) throw new Error("This Safe needs only one key. Make it need both keys first (the button above).");
       }
       asking = true; paintAll();
