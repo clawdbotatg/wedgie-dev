@@ -32,13 +32,17 @@ export function home(main: HTMLElement): Promise<unknown> {
   <section id="build" class="sec">
     <div class="sec-head">
       <span class="kicker">Build one</span>
-      <h2>Three easy parts.</h2>
-      <p>No soldering. Order the parts anywhere, from anyone. To a store it's just a dev board, a screen, and a chip.</p>
+      <h2>Three easy parts.<br>And one cable.</h2>
+      <p>No soldering. Order the parts anywhere, from anyone. To a store it's just a dev board, a screen, and a chip. <b>The chip comes with no cable: order one too.</b></p>
     </div>
     <div class="parts">
       <div class="card part"><div class="num">1</div><div class="part-3d" data-part="pico"></div><h3>A Pico</h3><p>The brain: an RP2040 Pico board with headers. Some Picos are <b>USB-C</b>, some <b>micro USB</b>: it depends on the model. The case is made for the pink NULLLAB board. Any Pico-shaped board runs the code, but may not fit the case.</p><div class="buy"><a class="btn btn-xs" href="https://www.amazon.com/dp/B0GL1D8RWX" target="_blank" rel="noopener">Amazon 2-pack</a><a class="btn btn-xs" href="https://www.amazon.com/dp/B0GQRMVT4P" target="_blank" rel="noopener">Amazon single</a><a class="btn btn-xs" href="/build">More boards</a></div></div>
       <div class="card part"><div class="num">2</div><div class="part-3d" data-part="hat"></div><h3>The screen hat</h3><p>Waveshare Pico-LCD-1.3: a 240×240 screen, a joystick, and four buttons. The Pico plugs straight in.</p><div class="buy"><a class="btn btn-xs" href="https://www.amazon.com/dp/B092VVCBQP" target="_blank" rel="noopener">Amazon</a><a class="btn btn-xs" href="https://www.waveshare.com/pico-lcd-1.3.htm" target="_blank" rel="noopener">Waveshare</a><a class="btn btn-xs" href="https://thepihut.com/products/1-3-ips-lcd-display-module-for-raspberry-pi-pico-240x240" target="_blank" rel="noopener">The Pi Hut</a><a class="btn btn-xs" href="https://www.welectron.com/Waveshare-19650-Pico-LCD-13_1" target="_blank" rel="noopener">Welectron</a><a class="btn btn-xs" href="https://www.robotshop.com/products/waveshare-13in-lcd-display-module-rpi-pico-65k-colors-240x240-spi" target="_blank" rel="noopener">RobotShop</a><a class="btn btn-xs" href="https://abra-electronics.com/robotics-embedded-electronics/raspberry-pi-pico/wave-19650-1.3inch-lcd-display-module-for-raspberry-pi-pico-65k-colors-240240-spi.html" target="_blank" rel="noopener">Abra</a><a class="btn btn-xs" href="https://botland.store/raspberry-pi-pico-hat-keyboards-and-displays/19541-lcd-ips-13-240x240px-spi-65k-rgb-for-raspberry-pi-pico-waveshare-19650-5904422371883.html" target="_blank" rel="noopener">Botland</a></div></div>
-      <div class="card part"><div class="num">3</div><div class="part-3d" data-part="chip"></div><h3>The chip</h3><p>Adafruit's <a href="https://www.adafruit.com/product/4351" target="_blank" rel="noopener">OPTIGA Trust M breakout</a>, plus a STEMMA QT / Qwiic cable with bare wire ends. The wires push into the header; the chip gets wedged between the boards.</p><div class="buy"><a class="btn btn-xs" href="https://www.mouser.com/ProductDetail/Adafruit/4351?qs=d0WKAl%252BL4KbhnNU%252BCwzWmQ%3D%3D" target="_blank" rel="noopener">Mouser</a><a class="btn btn-xs" href="https://www.jameco.com/z/4351-Adafruit-Industries-Adafruit-Infineon-Trust-M-Breakout-Board-Stemma-QT-Qwiic_2518263.html" target="_blank" rel="noopener">Jameco</a><a class="btn btn-xs" href="https://www.digikey.com/en/products/detail/adafruit-industries-llc/4351/10650641" target="_blank" rel="noopener">DigiKey</a><a class="btn btn-xs" href="https://www.ebay.com/itm/175631680612" target="_blank" rel="noopener">eBay</a><a class="btn btn-xs" href="https://www.adafruit.com/product/4351" target="_blank" rel="noopener">Adafruit</a><a class="btn btn-xs" href="https://thepihut.com/products/adafruit-infineon-trust-m-breakout-board-stemma-qt-qwiic-ada4351" target="_blank" rel="noopener">The Pi Hut</a><a class="btn btn-xs" href="https://core-electronics.com.au/adafruit-infineon-trust-m-breakout-board-stemma-qt-qwiic.html" target="_blank" rel="noopener">Core Electronics</a><a class="btn btn-xs" href="https://us.rs-online.com/product/adafruit-industries/4351/72044460/" target="_blank" rel="noopener">RS</a></div><p class="fine">(You can also use an <a href="https://www.adafruit.com/product/4314" target="_blank" rel="noopener">ATECC608</a>.)</p></div>
+      <div class="card part"><div class="num">3</div><div class="part-3d" data-part="chip"></div><h3>The chip</h3><p>Adafruit's <a href="https://www.adafruit.com/product/4351" target="_blank" rel="noopener">OPTIGA Trust M breakout</a>, wedged between the boards. You will also need <a href="https://www.adafruit.com/product/4399" target="_blank" rel="noopener">this cable</a>.</p><div class="buy"><a class="btn btn-xs" href="https://www.mouser.com/ProductDetail/Adafruit/4351?qs=d0WKAl%252BL4KbhnNU%252BCwzWmQ%3D%3D" target="_blank" rel="noopener">Mouser</a><a class="btn btn-xs" href="https://www.jameco.com/z/4351-Adafruit-Industries-Adafruit-Infineon-Trust-M-Breakout-Board-Stemma-QT-Qwiic_2518263.html" target="_blank" rel="noopener">Jameco</a><a class="btn btn-xs" href="https://www.digikey.com/en/products/detail/adafruit-industries-llc/4351/10650641" target="_blank" rel="noopener">DigiKey</a><a class="btn btn-xs" href="https://www.ebay.com/itm/175631680612" target="_blank" rel="noopener">eBay</a><a class="btn btn-xs" href="https://www.adafruit.com/product/4351" target="_blank" rel="noopener">Adafruit</a><a class="btn btn-xs" href="https://thepihut.com/products/adafruit-infineon-trust-m-breakout-board-stemma-qt-qwiic-ada4351" target="_blank" rel="noopener">The Pi Hut</a><a class="btn btn-xs" href="https://core-electronics.com.au/adafruit-infineon-trust-m-breakout-board-stemma-qt-qwiic.html" target="_blank" rel="noopener">Core Electronics</a><a class="btn btn-xs" href="https://us.rs-online.com/product/adafruit-industries/4351/72044460/" target="_blank" rel="noopener">RS</a></div><p class="fine">(You can also use an <a href="https://www.adafruit.com/product/4314" target="_blank" rel="noopener">ATECC608</a>.)</p></div>
+    </div>
+
+    <div class="card wide cable" id="cable">
+      <p><b>Don't forget the cable.</b> The chip comes with none. You need a <a href="https://www.adafruit.com/product/4399" target="_blank" rel="noopener">STEMMA QT / Qwiic cable</a>, about $1.</p>
     </div>
 
     <div class="assembly" id="assembly">
@@ -49,7 +53,7 @@ export function home(main: HTMLElement): Promise<unknown> {
             <li class="step on" data-n="1"><b>Wedge the wires in.</b> <span>The chip's cable plug runs GND, 3.3 V, SDA, SCL from one end; trust that order, not the colors. With the hat's back up and its USB end at the top, push the bare wires into the header beside the Pico's pins: GND right 3rd, 3.3 V right 5th (never the 4th), SDA left 6th, SCL left 7th.</span></li>
             <li class="step" data-n="2"><b>Wedge the chip in between.</b> <span>Tuck the chip into the gap, then plug the Pico into the hat's header: its chips facing you (away from the screen), USB at the joystick end. The chip ends up sandwiched between the two boards.</span></li>
             <li class="step" data-n="3"><b>Snap the case on.</b> <span>Boards into the base, USB first. Caps on, lid down until it clicks.</span></li>
-            <li class="step" data-n="4"><b>Plug it in.</b> <span>A USB cable (USB-C or micro USB, whichever your Pico has), then press <b>Allow wedgie connection</b> at the top and pick it. It boots to the underwear (one you built: Connect sets it up first).</span></li>
+            <li class="step" data-n="4"><b>Plug it in.</b> <span>A USB cable (USB-C or micro USB, whichever your Pico has). One you built has no firmware yet: go to <a href="/reset">wedgie.dev/reset</a> and follow the steps. Then press <b>Allow wedgie connection</b> at the top and pick it. It boots to the underwear. <a class="btn btn-green btn-sm step-go" href="/reset">Go to Reset</a></span></li>
           </ol>
           <p class="fine" style="margin-top:16px"><a href="/assemble">Detailed assembly guide →</a> · <a href="/assemble/3d">Every step in 3D →</a></p>
         </div>
@@ -304,6 +308,11 @@ function assembly(box: HTMLElement) {
   };
   addEventListener("scroll", update, { passive: true });
   update();
+  // The section is short so one flick gets past it; a click on a step goes to that step.
+  steps.forEach((st, i) => (st.onclick = () => {
+    const r = box.getBoundingClientRect();
+    scrollTo({ top: scrollY + r.top + ((i + 0.6) / 4) * (r.height - innerHeight), behavior: "smooth" });
+  }));
   new IntersectionObserver(async (es, o) => {
     if (!es.some((e) => e.isIntersecting)) return;
     o.disconnect();
@@ -384,7 +393,7 @@ function library(box: HTMLElement) {
     o.disconnect();
     try {
       const [{ cartHtml }, m] = await Promise.all([import("../ui/cart"), fetch("/fw/manifest.json", { cache: "no-cache" }).then((r) => r.json())]);
-      carts = m.carts || [];
+      carts = (m.carts || []).filter((c: any) => !c.test);       // a test-only app is on no list
       if (!carts.length) { box.closest("section")!.hidden = true; return; }
       box.style.setProperty("--n", String(carts.length));
       row.innerHTML = carts.map((c) => `<div class="lib-item"><a class="cart" href="/code" aria-label="${c.name.replace(/"/g, "&quot;")}">${cartHtml(c)}</a></div>`).join("");

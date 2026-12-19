@@ -25,12 +25,17 @@ Ours, not linked anywhere. Puts a special firmware on a wedgie (BOOTSEL, like /r
 plain MicroPython, no wedgie firmware. It never sleeps, burns all the power it can (backlight, screen pushed non-stop, both
 cores, 250 MHz), shows the battery and logs it to `batt.csv` every 30 s. The page (`src/pages/batt.ts`) reads the log back
 and draws each run. Test: `node tools/battchip.mjs --shots <dir>` (virtual chip, ~45 min; one core, so not the load). Back to a wedgie: /reset.
+**"Look at the battery log":** `uv run -q --with pyserial python3 tools/battlog.py` reads it off the plugged-in board, keeps it in
+`~/wedgie-batt/` and prints every run (minutes to 3300/3000/2800 mV). Only the full-to-flat runs compare.
 
 ## The atomic wedgie (wedgie.dev/atomic)
 
 **Hidden for now (Austin, 11-20: the battery may charge too fast).** `ATOMIC_ON = false` in `src/shop/catalog.ts`: no
 /atomic page, nothing on the front page, not on /order, the server refuses it. All the code is kept. Bring it back: set
 it `true`, `git revert 15f5a6bf` (the public docs, the sitemap, loadprobe's page), push.
+**Why it's too fast (12-16):** the RP2040-Plus charges at 1 A (its ETA6096, R16 = 160k on Waveshare's schematic) and the cell
+is 100 mAh: 10x the cell an hour, where a LiPo wants 0.5x to 1x. A new resistor can't fix it: that chip pre-charges a flat
+cell at 200 mA and stops at 130 mA whatever the resistor. Nothing cuts the cell off low either (the log: ~2300 mV every run).
 
 A wedgie with a battery inside: Waveshare RP2040-Plus, a 601120 LiPo, the red base, a RESET plunger. Shop items `atomic`
 and `atomickit` ($10 more, own stock, shared surge, US only: `src/shop/catalog.ts`). The picture: `src/ui/atomic.ts`.

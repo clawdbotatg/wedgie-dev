@@ -69,6 +69,8 @@ export async function db() {
     await sql`create table if not exists safe_cmp (n bigserial primary key, what text not null, chain int not null, safe text not null, diffs text not null, at timestamptz not null default now())`;   // api/safe.ts PUT: where Safe's API and the chain disagreed
     await sql`alter table orders add column if not exists moving_at timestamptz`;      // shipped: USPS has it moving (omen, admin.ts step); never a place
     await sql`alter table orders add column if not exists delivered_at timestamptz`;   // shipped: USPS delivered it
+    // api/stats.ts delivered, all time: every shipped order deleted before 12-02 had been delivered (USPS pages checked), so start "delivered_gone" at "shipped_gone". Once: the day is fixed.
+    await sql`insert into counts (day, k, n) select date '2026-12-01', 'delivered_gone', coalesce(sum(n), 0)::int from counts where k = 'shipped_gone' on conflict (day, k) do nothing`;
     await sql`alter table orders add column if not exists note text`;   // shipped: a word from us on the order page (admin.ts note), e.g. a late box
     await sql`alter table orders add column if not exists boxed_at timestamptz`;   // paid: label bought and packed (admin.ts boxed), address kept till it ships
     await sql`create table if not exists alerts (     -- "email me when it's $67 again" (api/alert.ts, _mail.ts sendAlerts); gone after its 2nd mail
@@ -260,7 +262,7 @@ export async function checkout(o: Pick<Order, "id" | "cart" | "lines">, origin: 
     f[`line_items[${i}][quantity]`] = String(l.qty);
     f[`line_items[${i}][price_data][currency]`] = "usd";
     f[`line_items[${i}][price_data][unit_amount]`] = String(l.cents);
-    f[`line_items[${i}][price_data][product_data][name]`] = nameOf(l.item);
+    f[`line_items[${i}][price_data][product_data][name]`] = nameOf(l);
   });
   return stripe("checkout/sessions", f) as Promise<{ id: string; url: string }>;
 }

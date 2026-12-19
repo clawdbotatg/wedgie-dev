@@ -1,0 +1,45 @@
+{
+  "apps": [
+    {
+      "mod": "pqsafe",
+      "name": "PQ Safe Signer",
+      "about": "A test: sign Safe transactions with a post-quantum key (the Ethereum Foundation's leanSPHINCS). Small money only. wedgie.dev/pqsafe",
+      "files": [
+        "pqsafe.mpy",
+        "pqsafe_addr.mpy",
+        "pqsafe_read.mpy",
+        "pqsafe_7730.mpy",
+        "pqsafe_8362.mpy",
+        "pqsafe_book.mpy",
+        "pqsafe_wire.mpy",
+        "pqsafe_roots.py",
+        "pqsafe_icons.py",
+        "pqsafe_icons.bin",
+        "pqsafe_blockie.py",
+        "pqsafe_keccak.py",
+        "pqsafe_key.mpy",
+        "pqsafe_lsp.mpy"
+      ],
+      "version": "21",
+      "entry": "run",
+      "fw": "0.3.85",
+      "usb": true,
+      "chip": "OPTIGA Trust M",
+      "label": "#1a1b1a",
+      "icon": [
+        "............",
+        ".kkkkkkkkkk.",
+        ".kggggggggk.",
+        ".kg......gk.",
+        ".kg.kkkk.gk.",
+        ".kg.kwwk.gk.",
+        ".kg.kwwk.gk.",
+        ".kg.kkkk.gk.",
+        ".kg......gk.",
+        ".kggggggggk.",
+        ".kkkkkkkkkk.",
+        "..kk....kk.."
+      ]
+    }
+  ]
+}

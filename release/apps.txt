@@ -29,11 +29,26 @@ fe650ebf283f78aab917848e5a383a3ef0f7ed168fbe7e0511816a83170789b0  jiro_app.mpy
 df608681fbe81de3d918c0d12f11455031ba08658865a5765369764d5d93847e  jiro_levels.bin
 @app  {"mod":"keypad","name":"Keypad","entry":"run","files":["keypad.py"]}
 0cf9561df639b610056d896dbf503f37d4df3c1ef59eab58dfd3118913be23aa  keypad.py
+@app  {"mod":"pqsafe","name":"PQ Safe Signer","entry":"run","usb":true,"chipuse":true,"files":["pqsafe.mpy","pqsafe_addr.mpy","pqsafe_read.mpy","pqsafe_7730.mpy","pqsafe_8362.mpy","pqsafe_book.mpy","pqsafe_wire.mpy","pqsafe_roots.py","pqsafe_icons.py","pqsafe_icons.bin","pqsafe_blockie.py","pqsafe_keccak.py","pqsafe_key.mpy","pqsafe_lsp.mpy"]}
+577e68f5cb52f4fbfe85057bf347e89f81075a4efcf1d372a4e49561d14d14e4  pqsafe.mpy
+80021c450f29e3a220780b9690131f81490e5a0436162a7c38463369edae8ac0  pqsafe_addr.mpy
+121c5182a0515bcbfcba4505a00dd6a62b34b8b5394d71712787f60b5104856c  pqsafe_read.mpy
+135bd6907688c9ad780beefb88ce34341313afab28243494bcc0c44831c02e27  pqsafe_7730.mpy
+4534025ee84afcf46484cfa1c575104822aff30e8725aeb11ad82afe8382fdd7  pqsafe_8362.mpy
+691b2edff140589f4a32e2eceddbe3566ce2e17a9fac74606afcf6edfa28e53a  pqsafe_book.mpy
+5d0b696ccc84cb181611791028980c00db730ae0e43a21cd0dc4624d78193946  pqsafe_wire.mpy
+080c61260d60b14301a1e06b254e488ad132e3000ae150cecb303385e121619a  pqsafe_roots.py
+5804748ea7dfe8eef6c08e906c7cf3582811efa490028f1089097e5cad28bdab  pqsafe_icons.py
+5103284e98ba1298532b0b5a1f9bb74d1882544795678726c88dda69f63cc012  pqsafe_icons.bin
+a505a613616ebec1c5feb9a8765c34db0c125ae8bffaaf52d0a18e85360a6a48  pqsafe_blockie.py
+f5465cbfa72b6ea201d7993d09d0c4c163cf40fa1313f7938204bc32c12c94f5  pqsafe_keccak.py
+7981e1b4b7405f64471efb7f86d2b857ea6a4331233afb780414acb033be4d9c  pqsafe_key.mpy
+bfd57fe32247827ffc43f09a6e22bdd0b6d3a8f00290d0087d2402f5e00defda  pqsafe_lsp.mpy
 @app  {"mod":"safe","name":"Safe Signer","entry":"run","usb":true,"chipuse":true,"files":["safe.mpy","safe_read.mpy","safe_7730.mpy","safe_8362.mpy","safe_book.mpy","safe_wire.mpy","safe_roots.py","safe_keccak.py","safe_addr.py","safe_blockie.py","safe_key.py","safe_msg.mpy","safe_sim.mpy","safe_icons.py","safe_icons.bin"]}
-2a69ae621a9cab04ce78c258d3a1aaafa6c08031e8b8c909d43388a4e8d8f533  safe.mpy
+b9ce6bfdb9cdfbe0d2eb75f9a27f9351fba37242c46256570c6c44db6cddef79  safe.mpy
 56d88613054a0a644bb5b5f865b5a73c0b877f05165dd89d121408106233fd41  safe_read.mpy
 24f956cc9d8b734ee8ab4d751eeca4115a6a2c9ca0e528ee33e03d68521adee9  safe_7730.mpy
-343ee1ecbe6837968a2fba670f5e824f8985b7927c78e44508c79b40d84d2920  safe_8362.mpy
+b596476f873f4144c4c1aa7d86bf0cb4ab676a34bb485982f9931b1cf4c61434  safe_8362.mpy
 fe80b1e39dd3a8e51bdd9a55163cbdddee6266bc8daad2c7c30b63aac7a0cddb  safe_book.mpy
 2e73a686ae655c00868cad672afce79dc02b996eec7c7fda410ab8474825542b  safe_wire.mpy
 0d0688271e3a01599f26cb971b6c3a564644baea58a6e9793ec37a898fe58fd8  safe_roots.py
@@ -48,5 +63,20 @@ aa2f26a4d20b5bfab8968dffb91067b47d92fc10849a19d4afcdc35dc24c9941  safe_sim.mpy
 @app  {"mod":"secret","name":"Secrets","entry":"run","usb":true,"chipuse":true,"files":["secret.py","secret_box.py"]}
 ca324e0a4598275f90d016e04322efea2c4c9b47a8602a143ce6524fc57adb95  secret.py
 0dab883dbbf4b484759911880face307a66e1226474a95d47a29bc723972cab1  secret_box.py
+@app  {"mod":"slhdsasafe","name":"SLH-DSA Safe","entry":"run","usb":true,"chipuse":true,"files":["slhdsasafe.mpy","slhdsasafe_addr.mpy","slhdsasafe_read.mpy","slhdsasafe_7730.mpy","slhdsasafe_8362.mpy","slhdsasafe_book.mpy","slhdsasafe_wire.mpy","slhdsasafe_roots.py","slhdsasafe_icons.py","slhdsasafe_icons.bin","slhdsasafe_blockie.py","slhdsasafe_keccak.py","slhdsasafe_key.mpy","slhdsasafe_slh.mpy"]}
+616847216d8769e91d8639c3b6c3ea25dedd1c419613fa5a0724f924d6a9c648  slhdsasafe.mpy
+7d527bab92a2ba04c3e4fba75180908d12f82155a18b848ad35682c1ccf30998  slhdsasafe_addr.mpy
+1161bdf78dc1d6b213bf9f55be07d7b5871d85cf1a46c66e40995870651e92e7  slhdsasafe_read.mpy
+7d87eb8d8cd0a0c8d4d6715fca641cbe274b3c7e499306068a660e2805a03591  slhdsasafe_7730.mpy
+6aa17ef13a4e5bc8fdcf57e71f545a044ac60362e0a8fff224a4f0f9b11646c6  slhdsasafe_8362.mpy
+783c70c99ad0f1226171dcba7d5d3fcdc7b900d555a5fb77f6672ee886ae3d38  slhdsasafe_book.mpy
+39da051979c4128a55a9b91ad040bff8a86a941bf4b2f2e804c039c1a6c74915  slhdsasafe_wire.mpy
+080c61260d60b14301a1e06b254e488ad132e3000ae150cecb303385e121619a  slhdsasafe_roots.py
+3746ff54b0853d0bbf31c2e2859238a601941d45b57bad08ce7f456aef6e0130  slhdsasafe_icons.py
+5103284e98ba1298532b0b5a1f9bb74d1882544795678726c88dda69f63cc012  slhdsasafe_icons.bin
+a505a613616ebec1c5feb9a8765c34db0c125ae8bffaaf52d0a18e85360a6a48  slhdsasafe_blockie.py
+f5465cbfa72b6ea201d7993d09d0c4c163cf40fa1313f7938204bc32c12c94f5  slhdsasafe_keccak.py
+5aebc427c116ac87edea402400e58ea42e1e5840d45582da5534cf5d401ff8c9  slhdsasafe_key.mpy
+16c73cfd1336ed9cb3a4b575653fb030a731f59b4676186eca2412d778a75ae4  slhdsasafe_slh.mpy
 @app  {"mod":"welcome","name":"Welcome","entry":"run","chipuse":true,"files":["welcome.py"]}
 5178bde1e2c81e1c14f11630911499f7cfd202306e880588de6d6c23bfed0280  welcome.py

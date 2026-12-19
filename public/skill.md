@@ -11,21 +11,21 @@ or an ATECC608) **wedged** between the boards on I2C. It runs MicroPython plus t
 into one app, and asks on its own screen before anything that matters. Games, tools, and a hardware signer for a
 Safe multisig. Everything is MIT. Home: https://wedgie.dev
 
-**The current firmware is 0.3.91.** If a wedgie's `hello` says older, update it first: everything here assumes
+**The current firmware is 0.3.92.** If a wedgie's `hello` says older, update it first: everything here assumes
 current firmware.
 
 ```yaml
 name: wedgie
 site: https://wedgie.dev
 skill_index: https://wedgie.dev/skill.md          # this file
-firmware: 0.3.91
+firmware: 0.3.92
 license: MIT (hardware design, case, firmware, site, art)
 source: https://github.com/clawdbotatg/wedgie-dev
 made_by: Austin Griffith and Gus Griffith, with @ClawdBotATG; sold by BuidlGuidl DAO LLC
 contact: wedgie@buidlguidl.com
 x: https://x.com/wedgiedev
 ens: wedgie.eth
-price: {wedgie: 67 USD, kit: 57 USD, us_shipping: included, abroad_shipping: 20 USD, pricing: surge, melts back in 24 h}
+price: {wedgie: 67 USD, kit: 57 USD, us_shipping: included, abroad_shipping: 25 USD (plus prepaid import tax to some EU countries, shop.md), pricing: surge, melts back in 24 h}
 hardware:
   mcu: Raspberry Pi Pico, RP2040 (264 KB RAM, 2 MB flash) or RP2350 (520 KB, 4 MB)
   screen: Waveshare Pico-LCD-1.3, 240x240 IPS, ST7789 SPI, 16 colors drawn
@@ -140,6 +140,7 @@ key), so those could be changed. How: code.md, "The internet".
 | /safe, /safe/&lt;chainId&gt;:&lt;address&gt; | the wedgie's Safes: make, send, receive, sign, execute, WalletConnect (`?wc=<link>` connects a dapp in one step; safe.md) |
 | /secret | Secrets: share your wedgie's link, chat |
 | /virtual | the virtual wedgie (virtual.md); /emu redirects here |
+| /sandbox | paste a transaction or a hash, see how a wedgie shows it (clear signing); can't sign |
 | /code | make apps: prompt for your AI, an emulator that reruns on save (served from emu.wedgie.dev/code) |
 | /assemble, /assemble/3d | the build, step by step with photos, and in 3D |
 | /assemble.pdf, /manual.pdf | printable assembly manual; the owner's manual in every box |

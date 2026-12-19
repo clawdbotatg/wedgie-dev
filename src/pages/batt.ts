@@ -21,11 +21,12 @@ export function runs(csv: string): Run[] {
   const end = (why: Run["ended"]) => { if (cur) { cur.ended = why; cur = null; } };
   for (const ln of csv.split(/\r?\n/)) {
     if (ln.startsWith("#boot")) { end("died"); boot = +ln.split(",")[1] || boot + 1; usbFrom = null; continue; }
+    if (ln.startsWith("#flat")) { end("died"); continue; }          // batt-4: it stopped itself at empty
     const p = ln.split(",").map(Number);
     if (p.length < 6 || p.some((x) => !Number.isFinite(x))) continue;
     const r: Row = { t: p[0], usb: !!p[1], mv: p[2], rest: p[3], temp: p[4], load: !!p[5] };
     lastT = r.t;
-    if (r.usb) { end("usb"); usbFrom ??= r.t; continue; }
+    if (r.usb) { end(r.mv < 2500 ? "died" : "usb"); usbFrom ??= r.t; continue; }      // up to batt-3 a dying battery (under 2500 mV) was logged as USB
     if (!cur) { out.push(cur = { boot, rows: [], ended: "last", charged: usbFrom === null ? null : r.t - usbFrom }); usbFrom = null; }
     cur.rows.push(r);
   }
@@ -114,6 +115,7 @@ export function batt(main: HTMLElement) {
     $("b-actions").innerHTML = `<p class="fine">Can't see USB here. Open wedgie.dev/batt in Chrome or Edge on a computer.</p>`;
     return;
   }
+  W.askBriefly();               // a board running the battery firmware must not be sent many hellos (wedgies.ts)
   let card: ReturnType<typeof setupCard> | null = null;
   $("b-actions").innerHTML = `<button class="btn btn-green" id="b-find">Find it</button>
     <p class="fine">Chrome lists it as <b>RP2 Boot</b> or <b>RP2350 Boot</b>.</p>`;

@@ -47,8 +47,12 @@ Part of the wedgie skills. Index: https://wedgie.dev/skill.md. Or build one your
 ## Shipping
 
 - **US:** included (USPS Ground Advantage).
-- **Outside the US:** a flat **$20** per order; you pay any import tax or duty on arrival. Province, postal code and
-  a phone number are asked. Not shipped to US-embargoed places (Cuba, Iran, North Korea, Syria, Russia, Belarus)
+- **Outside the US:** a flat **$25** per order; you pay any import tax or duty on arrival. Province, postal code and
+  a phone number are asked.
+- **Import tax paid up front:** Germany, the Netherlands, France, Spain, Italy, Austria, Belgium, Denmark, Finland,
+  Estonia, Sweden, Portugal, Luxembourg, Slovakia, Malta, Monaco and Andorra want the import tax and duty paid before the box leaves the US, so it's added to the order:
+  about 23% of the goods plus a fee ($28 to $36 on one wedgie; Denmark $64, Andorra $8). Nothing to pay on arrival.
+  At most $150 of goods per order there (a customs limit); make two orders for more. Not shipped to US-embargoed places (Cuba, Iran, North Korea, Syria, Russia, Belarus)
   or where USPS doesn't take mail.
 
 ## Paying

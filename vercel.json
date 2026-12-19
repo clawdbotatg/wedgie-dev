@@ -28,6 +28,32 @@
       ]
     },
     {
+      "source": "/pqsafe(.*)",
+      "headers": [
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin-allow-popups"
+        },
+        {
+          "key": "Cross-Origin-Embedder-Policy",
+          "value": "unsafe-none"
+        }
+      ]
+    },
+    {
+      "source": "/slhdsasafe(.*)",
+      "headers": [
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin-allow-popups"
+        },
+        {
+          "key": "Cross-Origin-Embedder-Policy",
+          "value": "unsafe-none"
+        }
+      ]
+    },
+    {
       "source": "/safe(.*)",
       "headers": [
         {
@@ -263,6 +289,30 @@
       "destination": "/index.html"
     },
     {
+      "source": "/pqsafe/:id",
+      "destination": "/pqsafe.html"
+    },
+    {
+      "source": "/slhdsasafe/:id",
+      "destination": "/slhdsasafe.html"
+    },
+    {
+      "source": "/pqsafe13/:id",
+      "destination": "/pqsafe.html"
+    },
+    {
+      "source": "/pqsafe/:id/:sub",
+      "destination": "/pqsafe.html"
+    },
+    {
+      "source": "/slhdsasafe/:id/:sub",
+      "destination": "/slhdsasafe.html"
+    },
+    {
+      "source": "/pqsafe13/:id/:sub",
+      "destination": "/pqsafe.html"
+    },
+    {
       "source": "/safe/:id/:sub",
       "destination": "/index.html"
     },
@@ -297,6 +347,22 @@
     {
       "source": "/privacy",
       "destination": "/privacy.html"
+    },
+    {
+      "source": "/pq",
+      "destination": "/pq.html"
+    },
+    {
+      "source": "/pqsafe",
+      "destination": "/pqsafe.html"
+    },
+    {
+      "source": "/slhdsasafe",
+      "destination": "/slhdsasafe.html"
+    },
+    {
+      "source": "/pqsafe13",
+      "destination": "/pqsafe.html"
     },
     {
       "source": "/virtual",

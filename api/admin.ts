@@ -49,11 +49,13 @@ export async function GET(req: Request) {
   if (q.get("moving")) return json({ orders: await sql`select id, tracking, shipped_at, moving_at from orders
     where status = 'shipped' and tracking is not null and delivered_at is null and shipped_at > now() - interval '60 days' order by shipped_at` });
   // The shipped boxes deleted here come off the stock count too, so stockLeft doesn't forget them and hand them out again.
-  // And they're tallied (counts "shipped_gone"), so api/stats.ts keeps an all-time shipped count.
+  // And they're tallied (counts "shipped_gone", and "delivered_gone" for the delivered ones), so api/stats.ts keeps all-time shipped and delivered counts.
   await sql`with gone as (delete from orders where (status = 'canceled' and coalesce(shipped_at, paid_at, created) < now() - interval '30 days')
     or (status = 'shipped' and shipped_at < now() - (case when delivered_at is null then interval '60 days' else interval '30 days' end))
-    or (status in ('new', 'expired') and coalesce(got, 0) = 0 and created < now() - interval '30 days') returning cart, status, paid_at),
+    or (status in ('new', 'expired') and coalesce(got, 0) = 0 and created < now() - interval '30 days') returning cart, status, paid_at, delivered_at),
     tally as (insert into counts (day, k, n) select current_date, 'shipped_gone', count(*)::int from gone where status = 'shipped'
+      having count(*) > 0 on conflict (day, k) do update set n = counts.n + excluded.n),
+    tally2 as (insert into counts (day, k, n) select current_date, 'delivered_gone', count(*)::int from gone where status = 'shipped' and delivered_at is not null
       having count(*) > 0 on conflict (day, k) do update set n = counts.n + excluded.n)
     update stock set n = n - coalesce((select sum(coalesce((cart->>(case stock.id when ${STOCK_ROW.wedgie} then 'wedgie' when ${STOCK_ROW.kit} then 'kit' when ${STOCK_ROW.atomic} then 'atomic' else 'atomickit' end))::int, 0)) from gone
       where status = 'shipped' and paid_at >= stock.set_at), 0)::int where id in (${STOCK_ROW.wedgie}, ${STOCK_ROW.kit}, ${STOCK_ROW.atomic}, ${STOCK_ROW.atomickit})`;

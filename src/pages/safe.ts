@@ -38,6 +38,14 @@ import * as Clear from "../safe/clear";
 import * as Sim from "clear-signing-safe-kit";
 import { addressQr } from "../safe/qr";
 import * as Hist from "../safe/history";
+import * as Pq from "../safe/pq";
+
+// wedgie.dev/pqsafe: this same page, post-quantum (safe/pq.ts). The wedgie runs PQ Safe Signer; its key is a
+// hash-signature key (leanSPHINCS, the Ethereum Foundation's) that owns a Safe through an owner contract. Its own routes and its own saved lists.
+// Three post-quantum routes (/pqsafe, /pqsafe13, /slhdsasafe): what differs between them is Pq.V, one object each.
+const PQ = Pq.PQ, V = Pq.V, OLD = PQ && !V.makes, BASE = PQ ? V.base : "/safe", NS = PQ ? V.ns : "wedgie.safe", APP = PQ ? V.app : "safe";
+/** This route's app, by name: the words on the page. */
+const NAME = PQ ? V.name : "Safe Signer";
 
 // a token logo that doesn't load: its letter instead. A listener, not an inline onerror: the page's script policy
 // (vite.config.ts csp) runs no inline handlers. Capture: error events don't bubble.
@@ -75,7 +83,7 @@ const CHAINS: Record<number, Chain> = {
   84532: { name: "Base Sepolia", key: "basesep", logo: "/img/chains/base.webp", native: ETHER, rpc: "https://sepolia.base.org", scan: "https://sepolia.basescan.org", usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", test: true },
   11155111: { name: "Sepolia", key: "sep", logo: "/img/chains/ethereum.webp", native: ETHER, rpc: "https://ethereum-sepolia-rpc.publicnode.com", scan: "https://sepolia.etherscan.io", usdc: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238", test: true },
 };
-const IDS = [8453, 1, 10, 42161, 137, 43114, 56, 100, 42220, 146, 5042, 4663, 84532, 11155111];   // the order they're shown in
+const IDS = PQ ? Pq.PQ_IDS : [8453, 1, 10, 42161, 137, 43114, 56, 100, 42220, 146, 5042, 4663, 84532, 11155111];   // the order they're shown in
 const nat = (c: number) => CHAINS[c].native.symbol;
 const chainLogo = (t: number) => CHAINS[t] ? `<img class="sx-chain-img" src="${CHAINS[t].logo}" alt="">` : "";
 const api = (chain: number) => `https://api.safe.global/tx-service/${CHAINS[chain].key}/api/v1`;
@@ -119,7 +127,18 @@ async function post(url: string, body: unknown) {
 }
 
 // ---- the chain, read through /api/rpc (the shop's Alchemy key; no wallet needed) ----
-const readUrl = (chain: number) => `${location.origin}/api/rpc?chain=${chain}`;
+// The test rig only (localhost, ?fork=<port>): the chain is a local fork (anvil) and its first account is the wallet.
+const FORK = typeof location !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+  ? new URLSearchParams(location.search).get("fork") || sessionStorage.getItem("wedgie.fork") : null;
+if (FORK) sessionStorage.setItem("wedgie.fork", FORK);
+const forkWallet = { request: async ({ method, params }: { method: string; params?: unknown[] }) => {
+  if (method.startsWith("wallet_")) return null;
+  const r = await (await fetch(`http://127.0.0.1:${+FORK!}`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method === "eth_requestAccounts" ? "eth_accounts" : method, params: params || [] }) })).json();
+  if (r.error) throw new Error(r.error.message || "the fork said no");
+  return r.result;
+} };
+const readUrl = (chain: number) => FORK ? `http://127.0.0.1:${+FORK}` : `${location.origin}/api/rpc?chain=${chain}`;
 let rpcId = 0;
 // /api/rpc down (Vercel or Alchemy): the connected wallet's own RPC, when it's on that chain. Standard reads only
 // (no alchemy_ or wedgie_ methods). For a minute after a failure, that chain's reads go to the wallet first.
@@ -186,7 +205,7 @@ async function either<T>(what: string, c: number, a: string, svc: () => Promise<
 
 // Our own list of who owns which Safe (api/safes.ts: the owners read on chain there), so a person's Safes are found
 // when Safe's API is down. Each Safe the page reads is sent once a day; the list asks it for the owners' Safes.
-const TOLD = "wedgie.safe.told";
+const TOLD = `${NS}.told`;
 let toTell: { chain: number; safe: string }[] = [], tellTimer = 0;
 function tellOurs(c: number, a: string) {
   if (CHAINS[c].test || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
@@ -215,7 +234,7 @@ const hasCode = async (chain: number, a: string) => (await rpc(chain, "eth_getCo
 // Always through RainbowKit (safe/rainbow.ts): you pick the wallet, even with one in the browser (Austin, 10-21:
 // it went straight to Rainbow, no way to WalletConnect another). wcp is the connected wallet's provider.
 let wcp: any = null;
-const WCP = "wedgie.safe.wc";        // set once a wallet connected this way: its session is restored on the next visit
+const WCP = `${NS}.wc`;        // set once a wallet connected this way: its session is restored on the next visit
 const eth = () => wcp;
 // Loaded once, early (see the end of mount): each deploy deletes the last one's chunks, so a page left open
 // across a deploy failed at Make it with "Failed to fetch dynamically imported module" (Austin, 10-21)
@@ -225,6 +244,7 @@ const rainbow = () => rk ??= import("../safe/rainbow").catch((e) => {
   throw /dynamically imported|Importing a module script/i.test(String(e?.message)) ? new Error("wedgie.dev was just updated. Reload the page.") : e;
 });
 async function wallet(chain: number): Promise<string> {
+  if (!eth() && FORK) wcp = forkWallet;
   if (!eth()) { wcp = await (await rainbow()).connect(); try { localStorage.setItem(WCP, "1"); } catch {} }
   const [from] = await eth().request({ method: "eth_requestAccounts" });
   const want = "0x" + chain.toString(16);
@@ -259,14 +279,14 @@ async function send(chain: number, to: string, data: string, say: (s: string, pc
 type Info = { owners: string[]; threshold: number; nonce: number; balance: bigint; usdc: bigint | null; real: boolean | null };
 type Row = { chain: number; addr: string; wedgie: boolean; wallet: boolean; info?: Info | null; err?: string; gone?: boolean };
 const KEYS = Object.fromEntries(IDS.map((id) => [CHAINS[id].key, id]));
-const route = (chain: number, a: string) => `/safe/${CHAINS[chain].key}:${a}`;
+const route = (chain: number, a: string) => `${BASE}/${CHAINS[chain].key}:${a}`;
 
 /** The wedgie's Safes as /safe last listed them, for the top bar (main.ts). Only what this browser saved: never a
  * chain or Safe's API (Austin, 10-22). Dollars as the card showed them; null: no price, or a test chain.
  * One entry per Safe address, its chains added together. */
 export function savedSafes(): { addr: string; chain: number; href: string; usd: number | null }[] {
   try {
-    const l = JSON.parse(localStorage.getItem("wedgie.safe.last") || "null"), full = JSON.parse(localStorage.getItem("wedgie.safe.usd") || "{}");
+    const l = JSON.parse(localStorage.getItem(`${NS}.last`) || "null"), full = JSON.parse(localStorage.getItem(`${NS}.usd`) || "{}");
     return (Array.isArray(l?.rows) ? l.rows : []).filter((r: any) => CHAINS[r.chain] && r.info && !r.gone && E.isAddress(r.addr)).map((r: any) => {
       const f = full[`${r.chain}:${r.addr.toLowerCase()}`], px = l.px?.[r.chain];
       const usd = CHAINS[r.chain].test ? null : f && f.b === String(r.info.balance) && f.u === String(r.info.usdc) ? f.usd
@@ -449,6 +469,9 @@ export function safe(main: HTMLElement) {
     </div></div>
   </section>`;
   const $ = (id: string) => document.getElementById(id)!;
+  if (OLD) main.querySelector(".safe-page")!.insertAdjacentHTML("afterbegin", `<p class="fine"><b>Old post-quantum Safes (PQ Safe Signer 13).</b> Only to move money out. Your wedgie must still have version 13: don't update it first. New Safes: <a href="/pqsafe">/pqsafe</a></p>`);
+  else if (PQ && V.bothOnly) main.querySelector(".safe-page")!.insertAdjacentHTML("afterbegin", `<p class="fine"><b>Post-quantum Safe, the NIST standard.</b> A test: not audited, small money only. It signs with SLH-DSA (FIPS 205). A signature is 17,088 bytes, so a send costs more gas. The default is <a href="/pqsafe">/pqsafe</a>. <a href="/pq">The plan</a></p>`);
+  else if (PQ) main.querySelector(".safe-page")!.insertAdjacentHTML("afterbegin", `<p class="fine"><b>Post-quantum Safe.</b> A test: not audited, small money only. Its signatures are checked by the Ethereum Foundation's <a href="https://github.com/ethereum/lean-sphincs" target="_blank" rel="noopener">leanSPHINCS</a> verifier. <a href="/pq">The plan</a></p>`);
   document.getElementById("connect-btn")?.before($("s-me"));   // the wedgie's address sits beside its Connected button
   let key: { x: string; y: string } | null = null, signer = "", signers: string[] = [], wedgie: W.Wedgie | null = null, asking = false, noKey: boolean | string = false;
   // In the iPhone app there's no serial port: the wedgie is reached through its WEDGIE drive (serial/drive.ts).
@@ -468,10 +491,10 @@ export function safe(main: HTMLElement) {
   let onWedgie: string[] | null = null;   // the wedgie's own list ("8453:0x.."), null: its app keeps none
   let account = "", busy = false;
   // the view: null = the list; else one Safe
-  let chain = 8453, safeAddr = "", info: Info | null = null, queue: any[] = [];
+  let chain = PQ ? 1 : 8453, safeAddr = "", info: Info | null = null, queue: any[] = [];
   let rows: Row[] = [], listing = false, listPct = 8;
-  let newChain = 8453, showWallet = false;   // the wallet's own Safes: folded away (the wedgie's are the point)
-  const OFF = "wedgie.safe.wallet-off";      // Disconnect sticks: no reconnecting by itself on the next visit
+  let newChain = PQ ? 1 : 8453, showWallet = false;   // the wallet's own Safes: folded away (the wedgie's are the point)
+  const OFF = `${NS}.wallet-off`;      // Disconnect sticks: no reconnecting by itself on the next visit
   const deployed: Record<number, boolean | undefined> = {};
   // this Safe on the other chains: there (true), not yet (false), unknown; recipe = how it was made, to make it again
   let copies: Record<number, boolean | undefined> = {}, recipe: E.Recipe | null = null;
@@ -486,7 +509,7 @@ export function safe(main: HTMLElement) {
   const ethPx: Record<number, number | null> = {};   // the native coin's dollar price per chain, for the list's totals
   // Each Safe's full dollars per chain (every token, as its page counts them), saved with the coin and USDC balances it
   // was read at: the card shows the same number as the Safe's page. Balances changed since: coin + USDC till read again.
-  const FULL = "wedgie.safe.usd";
+  const FULL = `${NS}.usd`;
   let fullUsd: Record<string, { usd: number; b: string; u: string }> = {};
   try { fullUsd = JSON.parse(localStorage.getItem(FULL) || "{}"); } catch {}
   const fk = (c: number, a: string) => `${c}:${a.toLowerCase()}`;
@@ -542,7 +565,12 @@ export function safe(main: HTMLElement) {
   const eqA = (a: string, b: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
   const isOwner = (a: string) => !!info && !!a && info.owners.some((o) => eqA(o, a));
   // signer = the wedgie's own address; signers = every address its key can own a Safe as (Instant Wallet's two too)
-  const mine = (a: string) => signers.some((s) => eqA(s, a));
+  let pqOld = "";      // an older one-key owner contract of this key's (V.olderOwner: /slhdsasafe, the first factory's)
+  // /pqsafe: the wedgie's second key, the chip's own P-256 key (PQ Safe Signer 8). With it `signer` is the owner
+  // contract that needs both keys, and signers[1] the post-quantum key's alone.
+  let pqCurve: Pq.Curve | null = null;
+  const pqBoth = () => (PQ && pqCurve && pqPk ? Pq.bothAt(pqPk, pqCurve) : "");
+  const mine = (a: string) => signers.some((s) => eqA(s, a)) || eqA(a, pqOld);
   /** The wedgie's owner slots on this Safe: one, or Instant Wallet's two (one press signs for both). */
   const ownedBy = () => (info ? info.owners.filter(mine) : []);
   const wedgieOwns = () => ownedBy().length > 0;
@@ -577,7 +605,7 @@ export function safe(main: HTMLElement) {
     if (Drive.inApp()) return driveState === "here" ? "Reading your wedgie. Try again in a second." : "Plug in your wedgie.";
     const ws = W.wedgies().filter((w) => w.state === "ready");
     if (!ws.length) return "Plug in your wedgie and press Connect.";
-    if (!ws.some((w) => w.running === "safe")) return "Your wedgie isn't running Safe Signer.";
+    if (!ws.some((w) => w.running === APP)) return `Your wedgie isn't running ${NAME}.`;
     return noKey ? "Press green on your wedgie to make its key." : "Reading your wedgie. Try again in a second.";
   };
 
@@ -623,7 +651,7 @@ export function safe(main: HTMLElement) {
       <span class="sx-asset-amt">${a.usd !== null ? `<b>${esc(usd(a.usd))}</b><span class="fine">${esc(E.fmt(a.balance, a.decimals, 4))} ${esc(a.symbol)}</span>` : `<b>${esc(E.fmt(a.balance, a.decimals, 4))}</b>`}</span>`;
 
   // Safes made or opened in this browser, per wedgie: Safe's API lists a new one only seconds later
-  const memKey = () => `wedgie.safes.${signer.toLowerCase()}`;
+  const memKey = () => `${PQ ? V.mem : "wedgie.safes"}.${signer.toLowerCase()}`;
   const remembered = (): string[] => { try { return JSON.parse(localStorage.getItem(memKey()) || "[]"); } catch { return []; } };
   const remember = (c: number, a: string) => {
     const k = `${CHAINS[c].key}:${E.checksum(a)}`, m = remembered();
@@ -633,10 +661,12 @@ export function safe(main: HTMLElement) {
 
   // The last list, saved: a reload shows it at once (before the wedgie answers, before every chain is asked),
   // then the page checks again and repaints. Only addresses and balances: nothing that signs.
-  const LAST = "wedgie.safe.last";
+  const LAST = `${NS}.last`;
+  let lastUid = "";      // the board ID of the wedgie the saved list is from
   const saveLast = () => {
     try {
-      localStorage.setItem(LAST, JSON.stringify({ x: key?.x, y: key?.y, px: ethPx, rows: rows.filter((r) => r.wedgie && r.info).map((r) => ({ ...r, wallet: false,
+      if (wedgie?.uid) lastUid = wedgie.uid;
+      localStorage.setItem(LAST, JSON.stringify({ x: key?.x, y: key?.y, cx: pqCurve?.x, cy: pqCurve?.y, id: lastUid, px: ethPx, rows: rows.filter((r) => r.wedgie && r.info).map((r) => ({ ...r, wallet: false,
         info: { ...r.info, balance: String(r.info!.balance), usdc: r.info!.usdc === null ? null : String(r.info!.usdc) } })) }));
     } catch {}
     dispatchEvent(new Event("wedgie-safes"));
@@ -645,13 +675,22 @@ export function safe(main: HTMLElement) {
     try {
       const l = JSON.parse(localStorage.getItem(LAST) || "null");
       if (!l?.x || !l?.y || !Array.isArray(l.rows)) return;
-      signer = E.signerAddress(l.x, l.y); signers = E.signerAddresses(l.x, l.y);
+      lastUid = typeof l.id === "string" ? l.id : "";
+      // /pqsafe: the key's owner contract, not Safe Signer's address for those bytes (12-01: after a reload the page
+      // checked that other address on chain and said "This key's owner contract isn't on Base")
+      if (PQ) {
+        const pk = (l.x + l.y).replace(/0x/g, ""), one = Pq.ownerAt(pk);
+        pqOld = V.olderOwner?.(pk) || "";
+        if (l.cx && l.cy) { pqCurve = { x: l.cx, y: l.cy }; signer = Pq.bothAt(pk, pqCurve); signers = [signer, one]; }
+        else { signer = one; signers = [one]; }
+      }
+      else { signer = E.signerAddress(l.x, l.y); signers = E.signerAddresses(l.x, l.y); }
       Object.assign(ethPx, l.px || {});
       rows = l.rows.filter((r: any) => CHAINS[r.chain]).map((r: any) => ({ ...r, info: { ...r.info, balance: BigInt(r.info.balance), usdc: r.info.usdc === null ? null : BigInt(r.info.usdc) } }));
     } catch { rows = []; }
   };
   // which chains a Safe is on, saved: its chain buttons show at once on the next visit (then checked again)
-  const SEEN = "wedgie.safe.chains";
+  const SEEN = `${NS}.chains`;
   const seenOn = (a: string): Record<number, boolean> => {
     try { const ids: number[] = JSON.parse(localStorage.getItem(SEEN) || "{}")[a.toLowerCase()] || []; return Object.fromEntries(ids.filter((t) => CHAINS[t]).map((t) => [t, true])); } catch { return {}; }
   };
@@ -661,7 +700,7 @@ export function safe(main: HTMLElement) {
   // Each Safe as last seen (owners, balances, tokens, its other chains), saved: opening it shows that at once, then
   // the chain's answer replaces it. A button pressed before that reads the chain first (job). Never the queue (always read fresh), never
   // the history (big: a full localStorage would stop every other save on the page). The last 20 Safes.
-  const VIEW = "wedgie.safe.view";
+  const VIEW = `${NS}.view`;
   let stale = false;
   const big = (_k: string, v: unknown) => typeof v === "bigint" ? { $n: String(v) } : v;
   const unbig = (_k: string, v: any) => v && typeof v === "object" && "$n" in v ? BigInt(v.$n) : v;
@@ -704,8 +743,17 @@ export function safe(main: HTMLElement) {
 
   // ---- the route ----
   function go(path: string) { history.pushState(null, "", path); show(); }
+  /** The wedgie plugged in has no key: the saved list and the open Safe are another wedgie's. Show neither
+   *  (Austin, 12-02: a brand new wedgie showed the old one's Safe). */
+  function fresh() {
+    if (!signer && !rows.length) return;
+    signer = ""; signers = []; pqOld = ""; pqCurve = null; rows = []; lastFind = 0; onWedgie = null;
+    if (safeAddr) go(BASE); else paintAll();
+  }
   function show() {
-    const m = location.pathname.match(/^\/safe\/(\w+):(0x[0-9a-fA-F]{40})(\/settings)?\/?$/);
+    // This page's own base, never a list of route names: /pqsafe13 and then /slhdsasafe were each left out of
+    // one, and a click on a Safe went back to the list (Austin, 12-10 and 12-12)
+    const m = location.pathname.startsWith(BASE + "/") ? location.pathname.slice(BASE.length).match(/^\/(\w+):(0x[0-9a-fA-F]{40})(\/settings)?\/?$/) : null;
     say("");
     closeSheet();
     if (m && KEYS[m[1]]) {
@@ -724,7 +772,7 @@ export function safe(main: HTMLElement) {
       linkIn();
     } else {
       sub = "home";
-      if (location.pathname !== "/safe") history.replaceState(null, "", "/safe");
+      if (location.pathname !== BASE) history.replaceState(null, "", BASE);
       safeAddr = ""; info = null; stale = false; queue = []; assets = null; activity = null;
       paintAll();
       if (signer && !listing && (Date.now() - lastFind > 60_000 || unlisted())) findSafes();
@@ -768,9 +816,11 @@ export function safe(main: HTMLElement) {
   const HOME = `<a class="btn" href="/">Back to wedgie.dev</a>`;
   function paintWedgie() {
     // the wedgie whose key we read was unplugged: read the next one's (another wedgie = another list)
-    if (wedgie && wedgie !== DRIVE && !present(wedgie)) { wedgie = null; key = null; }
+    if (wedgie && wedgie !== DRIVE && !present(wedgie)) { wedgie = null; key = null; noKey = false; }
     const ws = Drive.inApp() ? (driveState === "here" ? [DRIVE] : []) : W.wedgies().filter((w) => w.state === "ready");
-    const app = ws.filter((w) => w.running === "safe");
+    // another wedgie than the one the saved list is from, and no key read from it (its app isn't even on): not its list
+    if (lastUid && !key && ws.length === 1 && ws[0].uid && ws[0].uid !== lastUid) { lastUid = ""; fresh(); }
+    const app = ws.filter((w) => w.running === APP);
     // Only what needs a hand from you shows here. Connecting, reading the key: just the spinner (paintSpin), and
     // with a saved list nothing at all: the list is already there (Austin, 10-21: no boxes that push the page down).
     const known = !!signer, all = Drive.inApp() ? [] : W.wedgies().filter((w) => w.state !== "gone");
@@ -784,6 +834,24 @@ export function safe(main: HTMLElement) {
     else if (!Drive.inApp() && !W.supported()) h += `<p>This browser can't talk to a wedgie. Use Chrome, Edge or Brave on a computer.</p>${HOME}`;
     else if (!Drive.inApp() && !W.armed()) h += known || safeAddr ? "" : gone;
     else if (!ws.length) h += bad ? `<p><b>${esc(bad.error || "The wedgie didn't answer.")}</b></p>` : all.length || known || safeAddr || !waited ? "" : gone;
+    else if (!app.length && OLD) h += `<p><b>PQ Safe Signer isn't running on this wedgie.</b> This page needs version 13 of it and can't install it.</p>`;
+    else if (OLD && !key) h += Pq.old.get(app[0]) ? `<p><b>This wedgie's PQ Safe Signer isn't version 13.</b> Its Safes are at <a href="/pqsafe">/pqsafe</a>.</p>` : noKey ? `<p><b>This wedgie has no version 13 key.</b></p>` : "";
+    else if (!app.length && PQ) h += `<p><b>Post-quantum Safe.</b> A test: not audited, small money only. <a href="/pq">The plan</a></p>
+        <p><button class="btn btn-green" id="s-pq-install"${dis()}>Install ${NAME}</button></p>
+        <p class="fine">It replaces the app on your wedgie. Put Safe Signer back any time at <a href="/connect">/connect</a>: its key stays in the chip.</p>`;
+    else if (PQ && !key && V.bothOnly) h += Pq.old.get(app[0]) ? `<p><b>Update ${NAME}.</b></p><p><button class="btn btn-green" id="s-pq-install"${dis()}>Update ${NAME}</button></p>`
+      : noKey ? `<p><b>This wedgie has no SLH-DSA key yet.</b> Press green on your wedgie and follow it. It takes ${V.takes}: keep the wedgie plugged in.</p><p class="fine">A wedgie that had PQ Safe Signer 12 gets the same key back, and its Safes.</p>` : "";
+    else if (PQ && !key) h += Pq.old.get(app[0]) ? `<p><b>Update PQ Safe Signer.</b> It now signs with a new kind of key (leanSPHINCS, the Ethereum Foundation's): the scheme is proven secure. This wedgie makes a new key and new Safes. Move any money out of the old Safes first.</p><p><button class="btn btn-green" id="s-pq-install"${dis()}>Update PQ Safe Signer</button></p>` : noKey && Pq.onWedgie.get(app[0]) ? `<p><b>This wedgie has no post-quantum key yet.</b> Press green on your wedgie and follow it. It takes 3 minutes: keep the wedgie plugged in.</p>` : noKey ? `<p><b>This wedgie has no post-quantum key yet.</b></p><p><button class="btn btn-green" id="s-pq-key"${dis()}>Make the key</button></p><p class="fine">The wedgie asks first. Green makes it and locks it in the chip for good. It takes 3 minutes: keep the wedgie plugged in.</p>` : "";
+    else if (PQ && Pq.locked.get(app[0]) === false) h += `<p><b>This key isn't locked in the chip yet.</b> Until it is, an app could erase it, and its Safes' money with it.</p>
+        <p><button class="btn btn-green" id="s-pq-lock"${dis()}>Lock the key</button></p><p class="fine">The wedgie asks first: hold green 3 seconds. It's for good: this wedgie keeps this key.</p>`;
+    else if (PQ && Pq.curves.get(app[0]) === null) h += `<p><b>This wedgie signs with one key.</b> Add the chip's own key and a Safe needs both: a copied post-quantum key then moves nothing without this wedgie.</p>
+        <p><button class="btn btn-green" id="s-pq-curve"${dis()}>Add the chip key</button></p><p class="fine">${V.bothOnly ? "The wedgie asks first. Every Safe here needs both keys: no Safe is made without it." : "The wedgie asks first. Safes made before keep working with one key until you move them."}</p>`;
+    else if (PQ && pqBoth() && safeAddr && info && info.real && deployed[chain] !== false && info.owners.some((o) => eqA(o, signers[1]) || eqA(o, pqOld))) h += info.owners.some((o) => eqA(o, pqBoth()))
+      ? `<p><b>Step 2 of 2: take the one-key owner off.</b> Until then the post-quantum key alone can still sign. The wedgie signs this with both keys: that proves the new owner works.</p>
+        <p><button class="btn btn-green" id="s-pq-move"${dis()}>Take the one-key owner off</button></p>`
+      : `<p><b>This Safe needs only the post-quantum key.</b> Make it need both of this wedgie's keys. Its address stays.</p>
+        <p><button class="btn btn-green" id="s-pq-move"${dis()}>Make it need both keys</button></p><p class="fine">${V.bothOnly ? "It is from PQ Safe Signer 12. This is the only thing it can do here: move its money after. " : ""}Two steps. First the owner that needs both keys is added (one wallet transaction puts it on ${esc(CHAINS[chain].name)} if it isn't there). Then it signs the old owner off.</p>`;
+    else if (PQ && safeAddr && info && wedgieOwns() && deployed[chain] === false) h += `<p><b>This key's owner contract isn't on ${esc(CHAINS[chain].name)}.</b> Make a Safe there first.</p>`;
     else if (!app.length) h += `<p>It isn't running Safe Signer. <a class="btn btn-sm btn-green" href="/connect/${esc(ws[0].short)}">Install it</a></p>`;
     else if (!key) h += noKey === "swap" ? `<p><b>This wedgie's chip is locked with a key that isn't Safe Signer's.</b> It never signs with it. Swap the chip.</p>`
       : noKey === "lock" ? `<p><b>Its key is from before keys were locked.</b> On the wedgie: green locks it for good (only if you made it), red makes your own.</p>`
@@ -798,8 +866,25 @@ export function safe(main: HTMLElement) {
     // up top, under Connected: the wedgie's Safe owner address (what you'd add to another Safe), a tap copies it
     const me = $("s-me");
     me.hidden = !signer;
-    me.innerHTML = signer ? `<span class="safe-id-tag">wedgie</span>${address(signer)}` : "";
+    me.innerHTML = signer ? `<span class="safe-id-tag">${PQ ? "PQ wedgie" : "wedgie"}</span>${address(signer)}` : "";
     $("s-deploy")?.addEventListener("click", () => job(deploy));
+    $("s-pq-install")?.addEventListener("click", () => job(() => Pq.install(ws[0], say, !!FORK), false));
+    $("s-pq-key")?.addEventListener("click", () => job(async () => {
+      say("Look at the wedgie. It asks: Make a new key? Green makes it.");
+      await Pq.makeKey(app[0], say);
+      say("The key is made."); noKey = false; wedgie = null;
+    }, false));
+    $("s-pq-lock")?.addEventListener("click", () => job(async () => {
+      say("Look at the wedgie. It asks: Lock the key? Hold green 3 seconds.");
+      await Pq.lockKey(app[0]);
+      say("The key is locked in the chip for good."); paintWedgie();
+    }, false));
+    $("s-pq-curve")?.addEventListener("click", () => job(async () => {
+      say("Look at the wedgie. It asks: Add the chip key? Green makes it.");
+      await Pq.addCurve(app[0]);
+      say("This wedgie now signs with both keys."); wedgie = null;
+    }, false));
+    $("s-pq-move")?.addEventListener("click", () => job(pqMove));
     $("s-drive")?.addEventListener("click", () => Drive.panel());
     if (app.length && !key && wedgie !== app[0]) readKey(app[0]);
   }
@@ -816,10 +901,13 @@ export function safe(main: HTMLElement) {
   let keyTries = 0;
   async function readKey(w: W.Wedgie) {
     wedgie = w;
+    if (PQ) return readPqKey(w);
     try {
       const h = await ask(w, (r) => r.request({ type: "hello" }, 5000));
       if (!h.safe) {                  // no key yet: the wedgie's own A makes it; look again in a moment
-        noKey = h.safe_state === "swap" || h.safe_state === "lock" ? h.safe_state : true; paintWedgie();
+        noKey = h.safe_state === "swap" || h.safe_state === "lock" ? h.safe_state : true;
+        if (noKey === true) fresh();
+        paintWedgie();
         await sleep(3000);
         if (present(w)) { wedgie = null; paintWedgie(); }
         return;
@@ -842,7 +930,7 @@ export function safe(main: HTMLElement) {
       } catch { onWedgie = null; }
       if (!eqA(before, signer)) {      // another wedgie than last time: not its list, nor its open Safe
         rows = []; lastFind = 0;
-        if (safeAddr && !wedgieOwns()) go("/safe");
+        if (safeAddr && !wedgieOwns()) go(BASE);
         else if (listing) findAgain = true;
       }
       paintAll();
@@ -859,12 +947,48 @@ export function safe(main: HTMLElement) {
     }
   }
 
+  /** PQ Safe Signer's key: its owner contract's address is what owns a Safe (the same on each chain). */
+  let pqPk = "";
+  async function readPqKey(w: W.Wedgie) {
+    try {
+      const pk = await Pq.readKey(w);
+      if (!pk) {     // Make the key: the wedgie's own green (version 15), or the banner's button. Ask again till it has one
+        noKey = true; key = null; fresh(); paintWedgie();
+        if (Pq.onWedgie.get(w)) setTimeout(() => { if (noKey && !busy && present(w)) readPqKey(w); }, 5000);
+        return;
+      }
+      noKey = false;
+      const cv = Pq.curves.get(w) || null, one = Pq.ownerAt(pk);     // worked out here, never asked of a chain
+      const before = signer, own = cv ? Pq.bothAt(pk, cv) : one;
+      pqOld = V.olderOwner?.(pk) || "";
+      pqPk = pk; pqCurve = cv; key = { x: "0x" + pk.slice(0, 32), y: "0x" + pk.slice(32) }; signer = own; signers = cv ? [own, one] : [own]; onWedgie = null;
+      if (!eqA(before, signer)) { rows = []; lastFind = 0; if (safeAddr && !wedgieOwns()) go(BASE); else if (listing) findAgain = true; }
+      // the first Safe the factory makes for this key: Safe's service may not list it yet
+      const known = async (c: number, a: string) => { if (await hasCode(c, a) && !rows.some((r) => r.chain === c && eqA(r.addr, a))) { remember(c, a); if (!safeAddr && !listing) findSafes(); } };
+      for (const c of IDS) known(c, Pq.safeAt(pk, 0n)).catch(() => {});
+      if (V.olderSafe) for (const c of IDS) known(c, V.olderSafe(pk)).catch(() => {});
+      if (cv) for (const c of IDS) known(c, Pq.bothSafeAt(pk, cv, 0n)).catch(() => {});
+      paintAll();
+      if (safeAddr) { checkDeployed(); if (info && info.real && wedgieOwns()) remember(chain, safeAddr); }
+      else if (!listing && Date.now() - lastFind > 60_000) findSafes();
+      keyTries = 0;
+    } catch (e) {
+      // no key and it makes its own: no answer means it is making it (3 minutes, it reads nothing). Ask again later
+      if (noKey && Pq.onWedgie.get(w) && present(w)) { setTimeout(() => { if (noKey && !busy && present(w)) readPqKey(w); }, 30000); return; }
+      if (!key && ++keyTries <= 6 && present(w)) { await sleep(800 * keyTries); wedgie = null; paintWedgie(); return; }
+      fail(e); wedgie = null;
+    }
+  }
+
   async function checkDeployed() {
     if (!signer || !safeAddr) return;
     const c = chain, a = ownedBy()[0] || signer;
     // "no code" is read twice, a few seconds apart: just after Make it, the node can be a block behind and say no.
     // That showed "Set up your wedgie" for one already set up; its button then found it there and did nothing (Austin, 10-22)
-    try { deployed[c] = await hasCode(c, a) || (await sleep(4000), await hasCode(c, a)); } catch { deployed[c] = undefined; }
+    let d: boolean | undefined;
+    try { d = await hasCode(c, a) || (await sleep(4000), await hasCode(c, a)); } catch { d = undefined; }
+    if (a !== (ownedBy()[0] || signer)) return;      // the answer for an address it no longer asks about (the key was read meanwhile)
+    deployed[c] = d;
     paintWedgie();
   }
 
@@ -873,6 +997,7 @@ export function safe(main: HTMLElement) {
     .map((k) => ({ to: E.FACTORY, allowFailure: true, data: E.createSignerData(key!.x, key!.y, [E.VERIFIERS, ...E.IW_VERIFIERS][k]) }));
 
   async function deploy() {
+    if (PQ) throw new Error("Make a Safe on this chain first: that puts the key's owner contract there.");
     const need: string[] = [];
     for (const a of ownedBy().length ? ownedBy() : [signer]) if (!(await hasCode(chain, a))) need.push(a);
     if (!need.length) { deployed[chain] = true; return; }
@@ -934,7 +1059,7 @@ export function safe(main: HTMLElement) {
   // ---- /safe: every Safe the wedgie (and the wallet) owns, on every chain ----
   // Each address's Safes per chain, as Safe's service said, kept a day: the list opens without asking it 14 chains ×
   // each address again (its free plan is 50K reads a month: /api/safe). Refresh asks again.
-  const OWNED = "wedgie.safe.owned", DAY = 86_400_000;
+  const OWNED = `${NS}.owned`, DAY = 86_400_000;
   const owned = (): Record<string, { at: number; safes: string[] }> => { try { return JSON.parse(localStorage.getItem(OWNED) || "{}"); } catch { return {}; } };
   async function findSafes(fresh = false) {
     if (!signer && !account) return;
@@ -1057,9 +1182,9 @@ export function safe(main: HTMLElement) {
     // most money first (a Safe that couldn't be priced yet: after the ones that could)
     const sum = (g: Row[]) => g.reduce((n, r) => n + (r.info ? worthUsd(r.chain, r.info, r.addr) ?? 0 : 0), 0);
     const all = groups(rows).sort((x, y) => sum(y) - sum(x)), mine = all.filter((g) => g.some((r) => r.wedgie)), theirs = all.filter((g) => !g.some((r) => r.wedgie));
-    let h = `<div class="sx-head"><h1>Your wedgie's Safes<span class="sx-spin sx-spin-h" id="l-spin" hidden></span></h1><button class="btn btn-green" id="l-new"${dis()}>＋ New Safe</button></div>`;
+    let h = `<div class="sx-head"><h1>Your wedgie's Safes<span class="sx-spin sx-spin-h" id="l-spin" hidden></span></h1><button class="btn btn-green" id="l-new"${dis(noKey === true && !signer)}>＋ New Safe</button></div>`;
     h += mine.length ? `<ul class="sx-safes">${mine.map(card).join("")}</ul>`
-      : listing ? ``
+      : listing || (noKey === true && !signer) ? ``
       : `<div class="sx-card sx-empty"><p><b>No Safes yet.</b></p><p class="fine">Make one, or add your wedgie to a Safe you have.</p></div>`;
     if (theirs.length) h += `<p class="sx-fold"><button class="btn btn-sm" id="l-wallet">${showWallet ? "Hide your wallet's Safes" : `Your wallet's Safes (${theirs.length})`}</button></p>`
       + (showWallet ? `<ul class="sx-safes">${theirs.map(card).join("")}</ul>` : "");
@@ -1091,8 +1216,9 @@ export function safe(main: HTMLElement) {
     box.innerHTML = `<h2>New Safe</h2>
       <p class="sx-label">Owners</p>
       <div class="safe-owners" id="c-owners"><div class="safe-owner">${address(signer)} <span class="sx-pill">this wedgie</span></div></div>
-      <p class="sx-row"><button class="btn btn-sm" id="c-add" aria-label="Add an owner">＋ Owner</button> <button class="btn btn-sm" id="c-me">Add my wallet</button></p>
-      <p class="sx-row"><select id="c-th"></select> <span id="c-of"></span> must sign</p>
+      <div${PQ ? " hidden" : ""}><p class="sx-row"><button class="btn btn-sm" id="c-add" aria-label="Add an owner">＋ Owner</button> <button class="btn btn-sm" id="c-me">Add my wallet</button></p>
+      <p class="sx-row"><select id="c-th"></select> <span id="c-of"></span> must sign</p></div>
+      ${PQ && V.bothOnly && !pqCurve ? `<p class="fine">Add the chip key first: every Safe here needs both keys.</p>` : PQ ? `<p class="fine">${pqCurve ? "It needs both of this wedgie's keys: the post-quantum key and the chip's own. No other key can move its money." : "Only this wedgie's post-quantum key owns it. No other key can move its money."}</p>` : ""}
       <p class="sx-row">On <select id="c-chain">${chainOpts(newChain)}</select></p>
       <p><button class="btn btn-green sx-wide" id="c-go">Make it</button></p>
       <p class="fine">Your wallet sends one transaction and pays the gas.</p>`;
@@ -1116,7 +1242,7 @@ export function safe(main: HTMLElement) {
     };
     list.addEventListener("address", count);
     $("c-add").onclick = () => addRow().focus();
-    addRow();
+    if (!PQ) addRow();
     count();
     $("c-chain").onchange = () => { newChain = +($("c-chain") as HTMLSelectElement).value; };
     $("c-me").onclick = () => job(async () => {
@@ -1141,13 +1267,29 @@ export function safe(main: HTMLElement) {
     for (const a of ownerInputs()) if (!owners.some((o) => eqA(o, a))) owners.push(a);
     const th = +($("c-th") as HTMLSelectElement).value;
     account = await wallet(c);
-    const data = E.newSafeData(key!.x, key!.y, owners, th, BigInt(Date.now()));
-    const r = await send(c, E.MULTICALL3, data, say);
+    // post-quantum: the factory makes the owner contract and a Safe it alone owns (number 0 first)
+    // with the chip's second key: the factory whose Safes need both
+    if (OLD) throw new Error("This page is for old Safes. Make a new one at wedgie.dev/pqsafe.");
+    // /pqsafe makes no Safe that needs only the post-quantum key (Austin, 12-10; the audit: one key, one job).
+    // One made before still opens here and moves to both keys.
+    if (PQ && !pqCurve) throw new Error("Add the chip key first: a new Safe needs both of this wedgie's keys.");
+    const two = PQ && !!pqCurve;
+    if (PQ && V.bothOnly && !two) throw new Error("Every Safe here needs both keys. Add the chip key first.");
+    if (two && !(await hasCode(c, Pq.BOTH_FACTORY))) throw new Error(`Safes that need both keys can't be made on ${CHAINS[c].name} yet.`);
+    const first = PQ && !(await hasCode(c, two ? Pq.bothSafeAt(pqPk, pqCurve!, 0n) : Pq.safeAt(pqPk, 0n)));
+    const n = first ? 0n : BigInt(Date.now());
+    const data = two ? Pq.makeBothData(pqPk, pqCurve!, n) : PQ ? Pq.makeData(pqPk, n) : E.newSafeData(key!.x, key!.y, owners, th, BigInt(Date.now()));
+    const r = await send(c, two ? Pq.BOTH_FACTORY : PQ ? Pq.FACTORY : E.MULTICALL3, data, say);
     const log = (r.logs || []).find((l: any) => eqA(l.address, E.SAFE_FACTORY) && l.topics[0] === E.PROXY_CREATION);
     if (!log) throw new Error("It ran, but no new Safe showed up in it: " + r.transactionHash);
     deployed[c] = true;
-    const a = E.checksum("0x" + log.topics[1].slice(26));
-    try { saveRecipe(a, await recipeIn(c, E.SAFE_FACTORY, data, a)); } catch {}   // to copy it to other chains at once
+    let a = E.checksum("0x" + log.topics[1].slice(26));
+    if (PQ) {     // the address is worked out from the wedgie's own keys, never taken from a log: money goes to it
+      const want = two ? Pq.bothSafeAt(pqPk, pqCurve!, n) : Pq.safeAt(pqPk, n);
+      if (!eqA(a, want)) throw new Error(`It ran, but the new Safe is not where this wedgie's keys put it (${want}). Not using it: tell us. ${r.transactionHash}`);
+      a = want;
+    }
+    if (!PQ) try { saveRecipe(a, await recipeIn(c, E.SAFE_FACTORY, data, a)); } catch {}   // to copy it to other chains at once
     remember(c, a);
     await tellWedgie(c, a);
     $("s-create").innerHTML = "";
@@ -1174,7 +1316,7 @@ export function safe(main: HTMLElement) {
     const worthOf = !i || (!assets && !assetsErr) ? "" : $t !== null ? usd($t) : `${E.fmt(i.balance, 18, 4)} ${nat(chain)}`;
     const who = !i ? "" : `${i.threshold} of ${plural(i.owners.length, "owner")}`
       + (signer ? wedgieOwns() ? " · your wedgie is one" : viaSafes().length ? ` · your wedgie, through ${short(viaSafes()[0])}` : " · your wedgie isn't one" : "");
-    let h = `<div class="sx-hero-top">${sub === "settings" ? `<a class="sx-back" data-nav href="${home}">← Back</a>` : `<a class="sx-back" data-nav href="/safe">← Safes</a>`}
+    let h = `<div class="sx-hero-top">${sub === "settings" ? `<a class="sx-back" data-nav href="${home}">← Back</a>` : `<a class="sx-back" data-nav href="${BASE}">← Safes</a>`}
       ${sub === "home" ? `<a class="sx-gear" id="a-settings" data-nav href="${home}/settings">${i ? `<span class="sx-faces">${i.owners.map((o) => face(o, chain)).join("")}</span>` : ""}Settings</a>` : ""}</div>
       <div class="sx-hero-id">${address(safeAddr, { size: "lg", long: true, chain })}${g !== null ? `<span class="sx-grand"><b>${esc(usd(g))}</b> on all chains</span>` : ""}</div>
       <div class="sx-chains">${on.map((t) => t === chain ? `<span class="sx-pill sx-on">${chainLogo(t)}${esc(c.name)}</span>`
@@ -1245,7 +1387,7 @@ export function safe(main: HTMLElement) {
   // ---- Settings: the same Safe on other chains, and the ways out (Safe{Wallet}, the explorer) ----
   function paintChains() {
     const box = $("s-chains");
-    box.hidden = !(safeAddr && info && sub === "settings");
+    box.hidden = PQ || !(safeAddr && info && sub === "settings");
     if (box.hidden) return;
     const i = info!, c = CHAINS[chain];
     const others = IDS.filter((t) => t !== chain);
@@ -1345,12 +1487,16 @@ export function safe(main: HTMLElement) {
     return j;
   }
 
-  /** What happened: Safe's API (its executed transactions, and money that came in). */
+  /** What happened: what the Safe ran and money that came in, from the chain. */
   async function loadActivity(c: number, a: string, o = { bg: false, fresh: false }) {
     try {
-      const list = await either("history", c, a,
-        () => svcGet(`${api(c)}/safes/${a}/all-transactions/?executed=true&queued=false&limit=25`, { ...o, keepMs: 30 * 60_000, v: true }).then((j) => (j.results || []) as any[]),
-        () => Hist.chainHistory(rpcOf(c), c, a, CHAINS[c].usdc), (sv, h) => Hist.diffHistory(c, sv, h, a, CHAINS[c].usdc));
+      // The chain's own list, as Instant Wallet shows it (the same kit): a send is there the moment it has run.
+      // Always the new blocks, read now (the kit asks only for those since its last read): never its copy from
+      // under a minute ago. 12-02: just after a run this load is a background one, and the copy from before the
+      // run was shown, "Nothing yet", until the next Refresh. Safe's service only when the chain can't be read
+      // (it runs a minute or so behind: Austin, 12-01, a send that ran wasn't in Activity)
+      const list = await within(Hist.chainHistory(rpcOf(c), c, a, CHAINS[c].usdc, 25, true), 20_000).catch(() =>
+        svcGet(`${api(c)}/safes/${a}/all-transactions/?executed=true&queued=false&limit=25`, { ...o, keepMs: 30 * 60_000, v: true }).then((j) => (j.results || []) as any[]));
       if (c === chain && a === safeAddr) { activity = list; activityErr = ""; }
     } catch (e: any) {
       if (c === chain && a === safeAddr) { activity = activity || []; activityErr = e.status === 404 ? "" : e.status === 429 ? REST : "Couldn't load it just now."; }
@@ -1390,7 +1536,7 @@ export function safe(main: HTMLElement) {
 
   // How each Safe was made, saved in this browser (the same on every chain): one made or read here copies at once,
   // without waiting for Safe's API to index it.
-  const RECIPES = "wedgie.safe.recipe";
+  const RECIPES = `${NS}.recipe`;
   const savedRecipe = (a: string): E.Recipe | null => {
     try { const r = JSON.parse(localStorage.getItem(RECIPES) || "{}")[a.toLowerCase()]; return r ? { ...r, salt: BigInt(r.salt) } : null; } catch { return null; }
   };
@@ -1437,9 +1583,9 @@ export function safe(main: HTMLElement) {
 
   // ---- the queue: Safe's API + Instant Wallet's queue + this browser, merged by safeTxHash ----
   let queueOf = "";                     // whose queue is in `queue` (chain:safe), once read
-  const hKey = (c: number, a: string) => `wedgie.safe.hidden.${c}:${a.toLowerCase()}`;   // removed here: safeTxHash → nonce
+  const hKey = (c: number, a: string) => `${NS}.hidden.${c}:${a.toLowerCase()}`;   // removed here: safeTxHash → nonce
   const hiddenQ = (c: number, a: string): Record<string, number> => { try { return JSON.parse(localStorage.getItem(hKey(c, a)) || "{}"); } catch { return {}; } };
-  const qKey = (c: number, a: string) => `wedgie.safe.q.${c}:${a.toLowerCase()}`;
+  const qKey = (c: number, a: string) => `${NS}.q.${c}:${a.toLowerCase()}`;
   const localQ = (c: number, a: string): Record<string, any> => { try { return JSON.parse(localStorage.getItem(qKey(c, a)) || "{}"); } catch { return {}; } };
   const useIW = (c: number) => !CHAINS[c].test;
   // a tx from outside (a link, Safe's service, Instant Wallet's queue, this browser's storage): only whole bytes, real
@@ -1562,6 +1708,29 @@ export function safe(main: HTMLElement) {
     }
     const th = +($("a-th") as HTMLSelectElement).value;
     await propose(safeTx(safeAddr, "0", E.addOwnerData(signer, th)), "wallet", `add owner ${short(signer)} (this wedgie)`);
+  }
+
+  /** /pqsafe: a Safe whose owner is the post-quantum key alone moves to the owner that needs both keys. Two
+   *  transactions, never swapOwner: the new owner is added, then IT signs the old one off. A new owner that
+   *  can't sign (a wrong key in its contract) then can't lock the Safe: the old owner is still there (a review,
+   *  12-10). */
+  async function pqMove() {
+    const i = info!, c = chain, both = pqBoth(), cv = pqCurve!;
+    const old = i.owners.find((o) => eqA(o, signers[1]) || eqA(o, pqOld));
+    if (!both || !old) throw new Error("This Safe has no one-key owner of this wedgie's.");
+    // Safe 1.3.0 hands an owner a signed message's own bytes, not tied to the Safe: two such Safes with this
+    // owner would take each other's signed messages (a review, 12-10). 1.4.1 and later only.
+    const ver = str(await view(c, safeAddr, E.selector("VERSION()")));
+    if (!/^(1\.[4-9]|[2-9])/.test(ver)) throw new Error(`This Safe is version ${ver || "?"}. The owner that needs both keys is for Safe 1.4.1 and later.`);
+    if (!(await hasCode(c, both))) {
+      if (!(await hasCode(c, Pq.BOTH_FACTORY))) throw new Error(`Safes that need both keys can't be made on ${CHAINS[c].name} yet.`);
+      account = await wallet(c);
+      await send(c, Pq.BOTH_FACTORY, Pq.ensureData(pqPk, cv), say);
+      if (!(await hasCode(c, both)) && (await sleep(4000), !(await hasCode(c, both)))) throw new Error("The new owner contract didn't show up. Try again.");
+    }
+    if (!i.owners.some((o) => eqA(o, both))) { await propose(safeTx(safeAddr, "0", E.addOwnerData(both, 1)), "wedgie", `add owner ${short(both)} (both keys)`); return; }
+    const at = i.owners.findIndex((o) => eqA(o, old));      // the wedgie signs with the both-keys owner when it is one (sign order, below)
+    await propose(safeTx(safeAddr, "0", E.removeOwnerData(at ? i.owners[at - 1] : E.SENTINEL, old, 1)), "wedgie", `remove owner ${short(old)}: both keys must sign after`);
   }
 
   // ---- owners and threshold: proposed by the wedgie if it's an owner, else the wallet ----
@@ -1787,8 +1956,11 @@ export function safe(main: HTMLElement) {
       && !await askYes(`#${n} is fully signed. Anyone with its signatures can still run it until another transaction takes #${n}. Only Reject stops it for sure.`, "Remove anyway"))
       return;
     const useWallet = !!account && isOwner(account) && (real || !wedgieOwns());
-    let signature: string;
-    if (useWallet) {
+    let signature = "";
+    // /pqsafe: hidden in this browser, with no signature. PQ Safe Signer has no "remove" to sign (the button asked it
+    // for one and waited: nothing happened, Austin 12-10), and no queue would take a post-quantum one.
+    if (PQ) {
+    } else if (useWallet) {
       const from = account = await wallet(chain);
       say("Sign the remove in your wallet. It's a message, not a transaction: no gas.");
       signature = E.ecdsa(await eth().request({ method: "eth_signTypedData_v4", params: [from, JSON.stringify(E.deleteTypedData(c, a, h))] }));
@@ -1804,14 +1976,14 @@ export function safe(main: HTMLElement) {
       const r = await fetch(IWQ, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: c, safe: a, hash: h, nonce: String(n), signature }) });
       if (!r.ok) kept.push(`Instant Wallet said no: ${(await r.json().catch(() => ({}))).error || r.status}`);
     };
-    await Promise.all([within(toSafe()).catch(() => kept.push("Safe's service didn't answer.")), within(toIW()).catch(() => kept.push("Instant Wallet didn't answer."))]);
+    if (!PQ) await Promise.all([within(toSafe()).catch(() => kept.push("Safe's service didn't answer.")), within(toIW()).catch(() => kept.push("Instant Wallet didn't answer."))]);
     const mine = localQ(c, a), hid = hiddenQ(c, a);
     delete mine[h];
     hid[h] = n;                       // hidden in this browser either way
     try { localStorage.setItem(qKey(c, a), JSON.stringify(mine)); localStorage.setItem(hKey(c, a), JSON.stringify(hid)); } catch {}
     if (t.wc) await wcStart().then((m) => m.answerError(t.wc.topic, t.wc.id, "Removed on wedgie.dev")).catch(() => {});
     await load(true);
-    say(kept.length ? `Removed here, but ${kept.join(" ")} Other pages may still show it.` : `Removed #${n}. Your next transaction takes #${n}.`, !!kept.length);
+    say(kept.length ? `Removed here, but ${kept.join(" ")} Other pages may still show it.` : PQ ? `Hidden #${n} in this browser. Your next transaction takes #${n}.` : `Removed #${n}. Your next transaction takes #${n}.`, !!kept.length);
   }
   /** The wedgie signs Safe's DeleteRequest for t (safe-23+): it works out the hash, shows "Remove #n?", waits for A. */
   async function wedgieRemove(t: any) {
@@ -1950,6 +2122,20 @@ export function safe(main: HTMLElement) {
     if (!wedgie || !key) throw new Error(noWedgie());
     const slots = owners.filter(mine);
     if (!slots.length) throw new Error("Your wedgie isn't an owner of this Safe.");
+    if (PQ) {
+      if (slots.length > 1 && pqBoth()) slots.sort((a, b) => +eqA(b, pqBoth()) - +eqA(a, pqBoth()));     // the owner that needs both, when it's one of them
+      if (!(await hasCode(chain, slots[0]))) { deployed[chain] = false; throw new Error(`This key's owner contract isn't on ${CHAINS[chain].name}. Make a Safe there first.`); }
+      // every Safe here needs both keys: the one key alone signs one thing, adding the owner that needs both
+      if (V.bothOnly && !eqA(slots[0], pqBoth())) {
+        const move = !!pqBoth() && eqA(t.to, at) && BigInt(t.value || 0) === 0n && +t.operation === 0 && (t.data || "0x").toLowerCase() === E.addOwnerData(pqBoth(), 1).toLowerCase();
+        if (!move) throw new Error("This Safe needs only one key. Make it need both keys first (the button above).");
+      }
+      asking = true; paintAll();
+      say("Look at the wedgie: check what it shows, then press the green button to sign (red says no).");
+      const close = pressModal("Check it", "then sign", "sign");
+      try { return [{ owner: slots[0], signature: await Pq.sign(wedgie, chain, at, t, pqPk, slots[0], say, pqCurve) }]; }
+      finally { asking = false; close(); }
+    }
     for (const a of slots) if (!(await hasCode(chain, a))) { deployed[chain] = false; throw new Error(`The wedgie's signer contract isn't on ${CHAINS[chain].name} yet: Deploy it (above) first. Safe checks its signatures through it.`); }
     const tx = { chainId: chain, safe: at, to: t.to, value: String(t.value), data: t.data || "0x", operation: +t.operation,
       safeTxGas: String(t.safeTxGas), baseGas: String(t.baseGas), gasPrice: String(t.gasPrice), gasToken: t.gasToken || Z,
@@ -2110,15 +2296,27 @@ export function safe(main: HTMLElement) {
     if (box.hidden) return;
     if (!document.getElementById("n-to")) {      // built once per open: keep what's typed across repaints
       box.innerHTML = `<h2>Send</h2>
-        <div class="sx-amount"><input id="n-amt" placeholder="0" inputmode="decimal" autocomplete="off"><button class="sx-tokbtn" id="n-tokbtn" type="button" aria-haspopup="listbox"></button><select id="n-tok" hidden></select>
+        <div class="sx-amount"><span class="sx-cur" id="n-cur" hidden>$</span><input id="n-amt" placeholder="0" inputmode="decimal" autocomplete="off"><button class="sx-tokbtn" id="n-tokbtn" type="button" aria-haspopup="listbox"></button><select id="n-tok" hidden></select>
           <ul class="sx-assets sx-toklist" id="n-toklist" role="listbox" hidden></ul></div>
-        <p class="sx-row sx-under"><span class="fine" id="n-usd"></span><span class="sx-end"><span class="fine" id="n-has"></span> <button class="btn btn-sm" id="n-max" type="button">Max</button></span></p>
+        <p class="sx-row sx-under"><button class="fine sx-swap" id="n-usd" type="button"></button><span class="sx-end"><span class="fine" id="n-has"></span> <button class="btn btn-sm" id="n-max" type="button">Max</button></span></p>
         <p class="sx-label">To</p><p>${addressInput("n-to", "0x… or ENS name")}</p>
         <details class="sx-more"><summary>Contract call data</summary><p><input id="n-data" class="sx-mono" placeholder="0x…" spellcheck="false" autocomplete="off"></p><p class="fine">Only with ${esc(nat(chain))}. Leave it empty to just send.</p></details>
         <div class="sx-review" id="n-review" hidden></div>
         <p class="sx-row" id="n-btns"></p>`;
       // all of it: the Safe pays no gas itself (the wallet that executes does), so the whole balance can go
-      $("n-max").onclick = () => { const a = picked(); ($("n-amt") as HTMLInputElement).value = E.fmt(a.balance, a.decimals, a.decimals); review(); };
+      // Max in dollars: the box shows the dollars, the whole balance goes (maxed), not the rounded dollars' worth.
+      $("n-max").onclick = () => { const a = picked(); maxed = a.balance; ($("n-amt") as HTMLInputElement).value = inUsd(a) ? (Number(a.balance) / 10 ** a.decimals * a.price!).toFixed(2) : E.fmt(a.balance, a.decimals, a.decimals); review(); };
+      $("n-amt").addEventListener("input", () => { maxed = null; });
+      // the line under the box: tap it to type the other one (dollars or the coin)
+      $("n-usd").onclick = () => {
+        const a = picked(), box = $("n-amt") as HTMLInputElement;
+        if (!swaps(a)) return;
+        let n = 0n; try { n = typed(a, box.value.trim()); } catch {}
+        typeCoin = !typeCoin;
+        box.value = !n ? "" : inUsd(a) ? (Number(n) / 10 ** a.decimals * a.price!).toFixed(2) : E.fmt(n, a.decimals, a.decimals);
+        if (n !== a.balance) maxed = null;
+        box.focus(); review();
+      };
       for (const id of ["n-amt", "n-tok", "n-data"]) $(id).addEventListener("input", review);
       $("n-to").addEventListener("input", review);
       box.addEventListener("address", review);
@@ -2129,7 +2327,7 @@ export function safe(main: HTMLElement) {
         const b = (e.target as HTMLElement).closest<HTMLElement>("[data-pick]");
         if (!b) return;
         const sel = $("n-tok") as HTMLSelectElement;
-        sel.value = b.dataset.pick!; list.hidden = true; paintTok(); review();
+        sel.value = b.dataset.pick!; list.hidden = true; maxed = null; paintTok(); review();
       };
       box.addEventListener("click", (e) => { if (!(e.target as HTMLElement).closest("#n-toklist")) list.hidden = true; });
       requestAnimationFrame(() => ($("n-amt") as HTMLInputElement).focus());
@@ -2148,13 +2346,28 @@ export function safe(main: HTMLElement) {
     $("n-tokbtn").innerHTML = `<span class="sx-tok-on">${tokenBadge(a.symbol, a.logo)}${chainLogo(chain)}</span><b>${esc(a.symbol)}</b><span class="sx-caret">▾</span>`;
     $("n-toklist").innerHTML = list.map((x) => `<li><button class="sx-asset${x === a ? " sx-picked" : ""}" type="button" role="option" data-pick="${x.token || ""}">${assetInner(x)}</button></li>`).join("");
   }
+  // The amount is typed in dollars when the coin has a price (Austin, 12-11: "$2 of ETH", not 0.001), with the coin
+  // amount under it; a tap on that line swaps the two. A dollar coin (USDC) or a coin with no price: its own amount.
+  let typeCoin = false, maxed: bigint | null = null;      // maxed: Max was tapped, the whole balance goes
+  const swaps = (a: Asset) => a.price !== null && a.price > 0 && Math.abs(a.price - 1) > 0.02;
+  const inUsd = (a: Asset) => swaps(a) && !typeCoin;
+  /** What's in the amount box, in the coin's smallest unit. Dollars: six digits of the coin, never more than the Safe has by a rounding. */
+  function typed(a: Asset, amt: string): bigint {
+    if (maxed !== null) return maxed;
+    if (!inUsd(a)) return E.units(amt || "0", a.decimals);
+    if (!/^\d*\.?\d*$/.test(amt) || amt === ".") throw new Error(`${amt} isn't an amount.`);
+    const coins = Number(amt || "0") / a.price!;
+    if (!coins) return 0n;
+    const n = E.units(coins.toFixed(Math.max(0, Math.min(a.decimals, 5 - Math.floor(Math.log10(coins))))), a.decimals);
+    return n > a.balance && n - a.balance <= a.balance / 200n ? a.balance : n;
+  }
   /** What the inputs make, or why they don't make one yet. */
   function draft(): { t: E.SafeTx; what: string } {
-    const to = addressOf($("n-to") as HTMLInputElement) || ($("n-to") as HTMLInputElement).value.trim(), amt = ($("n-amt") as HTMLInputElement).value.trim() || "0";
+    const to = addressOf($("n-to") as HTMLInputElement) || ($("n-to") as HTMLInputElement).value.trim();
     const a = picked(), data = ($("n-data") as HTMLInputElement).value.trim() || "0x";
     if (!E.isAddress(to)) throw new Error("Who to? An address or an ENS name.");
     E.bytes(data);
-    const n = E.units(amt, a.decimals);
+    const n = typed(a, ($("n-amt") as HTMLInputElement).value.trim()), amt = E.fmt(n, a.decimals, a.decimals);
     if (n > a.balance) throw new Error(`The Safe has ${E.fmt(a.balance, a.decimals)} ${a.symbol}.`);
     if (a.token) {
       if (data !== "0x") throw new Error(`Data goes with ${nat(chain)}, not ${a.symbol}.`);
@@ -2167,8 +2380,11 @@ export function safe(main: HTMLElement) {
   function review() {
     const a = picked(), amt = ($("n-amt") as HTMLInputElement | null)?.value.trim() || "";
     $("n-has").textContent = `${E.fmt(a.balance, a.decimals, 4)} ${a.symbol}`;
-    let v = 0; try { v = Number(E.units(amt || "0", a.decimals)) / 10 ** a.decimals; } catch {}
-    $("n-usd").textContent = a.price !== null && v ? `≈ ${usd(v * a.price)}` : "";
+    let n = 0n; try { n = typed(a, amt); } catch {}
+    const v = Number(n) / 10 ** a.decimals, under = $("n-usd") as HTMLButtonElement;
+    $("n-cur").hidden = !inUsd(a);
+    under.textContent = inUsd(a) ? `${E.fmt(n, a.decimals, 8)} ${a.symbol} ⇅` : a.price !== null && (v || swaps(a)) ? `≈ ${usd(v * a.price)}${swaps(a) ? " ⇅" : ""}` : "";
+    under.disabled = !swaps(a);
     const box = $("n-review");
     try {
       const { t } = draft(), s = describe(t, ctx()), left = Math.max(0, info!.threshold - (wedgieOwns() ? ownedBy().length : 1));

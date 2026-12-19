@@ -3,16 +3,26 @@
   "repos": [
     {
       "repo": "clawdbotatg/wedgie-safe",
-      "sha": "edf7186bacdc0f10e75c8e0f5ccca30032a1db48",
-      "at": "2026-11-16T15:36:12Z",
-      "approved": "2026-11-16",
+      "sha": "73fdb898de5f4ef3247ac488ed64aedc81179e72",
+      "at": "2026-12-10T22:49:19Z",
+      "approved": "2026-12-10",
       "v": {
-        "safe": "2835b401bc0f"
+        "safe": "26dfcd3b5aa2"
       },
       "version": {
-        "safe": "76"
+        "safe": "77"
       },
       "past": [
+        {
+          "sha": "edf7186bacdc0f10e75c8e0f5ccca30032a1db48",
+          "at": "2026-11-16T15:36:12Z",
+          "v": {
+            "safe": "2835b401bc0f"
+          },
+          "version": {
+            "safe": "76"
+          }
+        },
         {
           "sha": "de6fd72425a7aefd0ad59b411da8012c2a0cb6ff",
           "at": "2026-11-16T03:06:27Z",
@@ -1092,6 +1102,304 @@
       "v": {
         "jiro": "8d6c5d64a621"
       }
+    },
+    {
+      "repo": "clawdbotatg/wedgie-pqsafe",
+      "sha": "a469eb6a0b61a73432b942adc099a1dad057e95f",
+      "at": "2026-12-11T03:50:37Z",
+      "approved": "2026-12-11",
+      "v": {
+        "pqsafe": "3bbc1836101d"
+      },
+      "version": {
+        "pqsafe": "21"
+      },
+      "past": [
+        {
+          "sha": "6a33dfe0f6a1e47afd1afe1bca3482e73c7587ec",
+          "at": "2026-12-11T02:21:07Z",
+          "v": {
+            "pqsafe": "474486ed3ef5"
+          },
+          "version": {
+            "pqsafe": "20"
+          }
+        },
+        {
+          "sha": "dba0de24e373325dad359a7d0f0beb0bdbe29da9",
+          "at": "2026-12-10T23:23:53Z",
+          "v": {
+            "pqsafe": "bce871412181"
+          },
+          "version": {
+            "pqsafe": "19"
+          }
+        },
+        {
+          "sha": "25df9ac43aa11cc906b72a4ec4fd455f408162de",
+          "at": "2026-12-10T22:49:37Z",
+          "v": {
+            "pqsafe": "9c5bf63d4147"
+          },
+          "version": {
+            "pqsafe": "18"
+          }
+        },
+        {
+          "sha": "c83732de208599dac11be8be31a5a571fd8a3edc",
+          "at": "2026-12-10T22:06:22Z",
+          "v": {
+            "pqsafe": "74405fd63ff0"
+          },
+          "version": {
+            "pqsafe": "17"
+          }
+        },
+        {
+          "sha": "8f1e4bb1dd2f61b7c4d7b28b14d3d7c80eb27699",
+          "at": "2026-12-10T21:17:19Z",
+          "v": {
+            "pqsafe": "2708b1b21062"
+          },
+          "version": {
+            "pqsafe": "16"
+          }
+        },
+        {
+          "sha": "111730a46a8b6435435e51727de5dfb633963035",
+          "at": "2026-12-10T20:20:51Z",
+          "v": {
+            "pqsafe": "2cdec2952efa"
+          },
+          "version": {
+            "pqsafe": "15"
+          }
+        },
+        {
+          "sha": "c50e8dd72c10a60e654f5d52749344ac0573f307",
+          "at": "2026-12-10T20:01:27Z",
+          "v": {
+            "pqsafe": "7f990a82a142"
+          },
+          "version": {
+            "pqsafe": "14"
+          }
+        },
+        {
+          "sha": "cd2add96e059dde09023fc57bacb10006765d253",
+          "at": "2026-12-10T17:04:49Z",
+          "v": {
+            "pqsafe": "7f990a82a142"
+          },
+          "version": {
+            "pqsafe": "14"
+          }
+        },
+        {
+          "sha": "7de0efc2ae64ef6d112fe4b80ddf5cafe1f26e62",
+          "at": "2026-12-10T03:46:46Z",
+          "v": {
+            "pqsafe": "e1ad9a9e06de"
+          },
+          "version": {
+            "pqsafe": "14"
+          }
+        },
+        {
+          "sha": "7f4055d74a604ae7121cb081100b4ec2b18c750b",
+          "at": "2026-12-08T20:30:02Z",
+          "v": {
+            "pqsafe": "4774f02d9a03"
+          },
+          "version": {
+            "pqsafe": "13"
+          }
+        },
+        {
+          "sha": "c04027cc41fe0889a140e3154cd3d3888251bcc4",
+          "at": "2026-12-08T05:05:43Z",
+          "v": {
+            "pqsafe": "15bc867e707b"
+          },
+          "version": {
+            "pqsafe": "13"
+          }
+        },
+        {
+          "sha": "edb7fd7944fca6ac7bb89c4d7ab3b310c05a46cd",
+          "at": "2026-12-06T22:43:34Z",
+          "v": {
+            "pqsafe": "204f1c18ab8b"
+          },
+          "version": {
+            "pqsafe": "12"
+          }
+        },
+        {
+          "sha": "84fe33945eb0dc197f9b4f414af0f8e62081bb12",
+          "at": "2026-12-06T19:16:46Z",
+          "v": {
+            "pqsafe": "d9cf3134ccd0"
+          },
+          "version": {
+            "pqsafe": "11"
+          }
+        },
+        {
+          "sha": "733c705b9a10d58c9a0097815f63bc743c91c47a",
+          "at": "2026-12-05T22:58:42Z",
+          "v": {
+            "pqsafe": "f4f5b2c1c172"
+          },
+          "version": {
+            "pqsafe": "10"
+          }
+        },
+        {
+          "sha": "3774bad23bad58d138ee45c61a5e79c351cdfedd",
+          "at": "2026-12-05T22:38:42Z",
+          "v": {
+            "pqsafe": "c3b3f276d28d"
+          },
+          "version": {
+            "pqsafe": "9"
+          }
+        },
+        {
+          "sha": "44334e6949596490655910f4e16b1e3ca6593d21",
+          "at": "2026-12-05T21:14:01Z",
+          "v": {
+            "pqsafe": "7b8074a5b053"
+          },
+          "version": {
+            "pqsafe": "8"
+          }
+        },
+        {
+          "sha": "e4b8fec71d53ed3b56c85da006a61df24e3d77c8",
+          "at": "2026-12-04T22:18:02Z",
+          "v": {
+            "pqsafe": "cc1d47f99fbf"
+          },
+          "version": {
+            "pqsafe": "7"
+          }
+        },
+        {
+          "sha": "ba1bf09c11fbbdf85ec873ee31a38c4287cbc958",
+          "at": "2026-12-02T07:55:27Z",
+          "v": {
+            "pqsafe": "0f30f9e06bc6"
+          },
+          "version": {
+            "pqsafe": "6"
+          }
+        },
+        {
+          "sha": "f106e4e5be2c64abdd94d8fe28fe281577e490ce",
+          "at": "2026-12-02T05:41:08Z",
+          "v": {
+            "pqsafe": "4032e56908a6"
+          },
+          "version": {
+            "pqsafe": "6"
+          }
+        },
+        {
+          "sha": "3e4f141f23c496c2b41c16a832e51d3a2ab6525f",
+          "at": "2026-12-02T02:43:02Z",
+          "v": {
+            "pqsafe": "540229e1b1e6"
+          },
+          "version": {
+            "pqsafe": "5"
+          }
+        },
+        {
+          "sha": "8a45b0dba1341ff4288ae0ac870c47bf70a504c5",
+          "at": "2026-12-02T03:56:03Z",
+          "v": {
+            "pqsafe": "967546c38a2e"
+          },
+          "version": {
+            "pqsafe": "6"
+          }
+        },
+        {
+          "sha": "6957151d7a8053aa7fdcc1aec68312cd0d1a6436",
+          "at": "2026-12-02T00:19:46Z",
+          "v": {
+            "pqsafe": "129e46c62043"
+          },
+          "version": {
+            "pqsafe": "4"
+          }
+        },
+        {
+          "sha": "c9b8e3819c25949e5ead2c54b889b31874bc9bc6",
+          "at": "2026-12-01T15:21:53Z",
+          "v": {
+            "pqsafe": "79090f373e9d"
+          },
+          "version": {
+            "pqsafe": "3"
+          }
+        },
+        {
+          "sha": "335ad3903a521f020589d8646225630735f03a02",
+          "at": "2026-12-01T04:49:44Z",
+          "v": {
+            "pqsafe": "6245f8173074"
+          },
+          "version": {
+            "pqsafe": "2"
+          }
+        },
+        {
+          "sha": "9c08d7935acb4075b2a30bb1f863f90abbe91deb",
+          "at": "2026-12-01T04:08:14Z",
+          "v": {
+            "pqsafe": "6245f8173074"
+          },
+          "version": {
+            "pqsafe": "2"
+          }
+        },
+        {
+          "sha": "234122810eba41b52c180cccba6d50742a2b777e",
+          "at": "2026-11-26T03:26:35Z",
+          "v": {
+            "pqsafe": "ad8aede078cd"
+          },
+          "version": {
+            "pqsafe": "1"
+          }
+        }
+      ]
+    },
+    {
+      "repo": "clawdbotatg/wedgie-slhdsasafe",
+      "sha": "e6d332cbe71307e4b74b6265fc425843bec88b01",
+      "at": "2026-12-13T03:03:01Z",
+      "approved": "2026-12-13",
+      "v": {
+        "slhdsasafe": "177abd4db200"
+      },
+      "version": {
+        "slhdsasafe": "2"
+      },
+      "past": [
+        {
+          "sha": "8fa0e7a1c7ae745669ee13d8219389c32e9568bc",
+          "at": "2026-12-11T01:48:22Z",
+          "v": {
+            "slhdsasafe": "d743d12bde13"
+          },
+          "version": {
+            "slhdsasafe": "1"
+          }
+        }
+      ]
     }
   ]
 }

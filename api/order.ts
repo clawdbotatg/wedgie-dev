@@ -9,7 +9,7 @@
 //                                             renew: an expired order quoted again at today's price
 // A quote holds 10 minutes (catalog.ts QUOTE); then the order is 'expired'.
 // The token is the buyer's: only its hash is kept. See _shop.ts for what is and isn't stored.
-import { PAY_CHAINS, ITEM_KEYS, FOR_SALE, boxes, noAbroad, cartOk, cartLines, type Cart } from "../src/shop/catalog.js";
+import { PAY_CHAINS, ITEM_KEYS, FOR_SALE, boxes, noAbroad, overTax, cartOk, cartLines, type Cart } from "../src/shop/catalog.js";
 import { depositOf } from "../src/shop/deposits.js";
 import { EMAIL, emailHash, lock, tokenOf, mailPaid } from "./_mail.js";
 import { cvOpen, cvCost, cvBalance, cvSigned, cvSpend, cvClaimed, cvAlarm, fmtCv } from "./_cv.js";
@@ -52,14 +52,16 @@ async function create(sql: Awaited<ReturnType<typeof db>>, b: any, origin: strin
   if (!cartOk(b?.cart)) return oops("Pick what you'd like.");
   if (typeof b.sealed !== "string" || !/^v1\.[A-Za-z0-9_.-]{40,4000}$/.test(b.sealed)) return oops("The address didn't come through sealed.");
   if (typeof b.email !== "string" || b.email.length > 100 || !EMAIL.test(b.email.trim())) return oops("Fill in your email.");
-  const cart = { ...Object.fromEntries(ITEM_KEYS.map((k) => [k, b.cart[k] || 0])), ...(b.cart.abroad ? { abroad: true } : {}) } as Cart;
+  const cart = { ...Object.fromEntries(ITEM_KEYS.map((k) => [k, b.cart[k] || 0])), ...(b.cart.abroad ? { abroad: b.cart.abroad } : {}) } as Cart;
   if (noAbroad(cart)) return oops(noAbroad(cart));
   await expireOld(sql);
   const many = await tooMany(sql, ip);
   if (many) return oops(many, 429);
   const no = short(cart, await stockLeft(sql));
   if (no) return oops(no, 409);
-  const lines = cartLines(cart, await extraNow(sql));
+  const extra = await extraNow(sql);
+  if (overTax(cart, extra)) return oops(overTax(cart, extra));
+  const lines = cartLines(cart, extra);
   const cents = lines.reduce((t, l) => t + l.qty * l.cents, 0);
   const id = randomHex(6), token = await tokenOf(id), th = await sha256(token);
   const keyed = !!env("SHOP_MAIL_KEY");     // no key (dev): the order still works, it just can't be mailed or found by email

@@ -90,14 +90,42 @@ class _Bar:
                 or not self.F0 < self.F1 <= self.W or self.L + self.R >= self.W or self.T0 + self.TH > self.H
                 or os.stat("bar.bin")[6] != self.green_at + t):
             raise ValueError("bar.bin does not fit this screen or is damaged")
-        buf = bytearray(e + t + c)
-        f.readinto(buf)
-        mv = memoryview(buf)
-        self.empty, self.full, self.cap = mv[:e], mv[e:e + t], mv[e + t:]
         self.run = bytearray(self.W * 2)                 # one row of the repeated middle colour
         self.rv = memoryview(self.run)
         self.p = self.F0                 # where the fill ends now, in strip columns
-        self._block(self.empty, self.H, 0, 0, self.W)
+        self._empty(f)
+        # Only the fill's pieces are kept: 3 KB. The empty bar (6 KB) is drawn once, straight from the file.
+        # Kept too, the bar took 9 KB in one block: PQ Safe Signer had 35 KB free at a signing and no piece
+        # that big (12-08), so its bar never filled.
+        buf = bytearray(t + c)
+        f.readinto(buf)
+        mv = memoryview(buf)
+        self.full, self.cap = mv[:t], mv[t:]
+
+    def _empty(self, f):
+        """The empty bar from the file to the panel, through lcd._ROWS: nothing big is made."""
+        L, R, W, H, spi, cs = self.L, self.R, self.W, self.H, self.d.spi, self.d.cs
+        b = memoryview(lcd._ROWS)
+        self._window(0, L, 0, H)
+        self._pour(f, b, H * L * 2)
+        cs(1)
+        mid = f.read(H * 2)
+        self._window(L, W - R, 0, H)
+        n = W - R - L
+        for r in range(H):
+            _fill(self.run, n, mid[2 * r] | mid[2 * r + 1] << 8)
+            spi.write(self.rv[0:n * 2])
+        cs(1)
+        self._window(W - R, W, 0, H)
+        self._pour(f, b, H * R * 2)
+        cs(1)
+
+    def _pour(self, f, b, n):
+        while n > 0:
+            k = min(n, len(b))
+            f.readinto(b[:k])
+            self.d.spi.write(b[:k])
+            n -= k
 
     def _size(self, rows):
         return rows * (self.L + 1 + self.R) * 2
@@ -165,7 +193,7 @@ class _Bar:
             f.seek(self.green_at)
             f.readinto(self.full)
         self._block(self.full, self.TH, self.T0, 0, self.W)
-        self.empty = self.full = self.cap = None
+        self.full = self.cap = None
         # The logo is plain background under the bar (tools/bar checks), so one row of that colour
         # repaints it. Not the framebuffer itself: the app is drawing into that by now.
         self.row = self.rv
@@ -213,8 +241,8 @@ def screen(title="", what="", bar=True, sub=""):
     """The boot screen with the boot bar, for anything with progress (an install, an update): the logo,
     title over it, what under the bar, the bar empty. Returns the bar (bar.to(0..1) fills it) or None
     without bar.bin. The one progress bar a wedgie shows: don't draw another.
-    bar=False: the bar drawn empty into the framebuffer and nothing kept (the bar's pieces take 9 KB in one
-    block: on an app's heap that failed, the Wallet's at the yes). For a screen up while an app is still
+    bar=False: the bar drawn empty into the framebuffer and nothing kept (the bar's pieces take 3 KB in one
+    block; it was 9 KB before 0.3.92, which failed on an app's heap, the Wallet's at the yes). For a screen up while an app is still
     loaded, or with nothing to measure; the install draws the real bar after its clean restart.
     sub: small, under the title (an install's version: "ea626bc Oct 22")."""
     import ui
