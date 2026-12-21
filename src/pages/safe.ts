@@ -9,7 +9,7 @@
 //                            requests, Waiting (sign, execute, reject, remove), Assets (every token), Activity
 //   /safe/<…>/settings       owners, threshold, add the wedgie or an owner, other chains, Safe{Wallet}
 //   - the chain is read through /api/rpc (Alchemy): owners, threshold, balances, tokens, prices
-//   - the queue (Safe's Transaction Service, through /api/safe with our key): sign on the wedgie or the
+//   - the queue (Safe's Queue Service, through /api/safe with our key): sign on the wedgie or the
 //     wallet, execute once enough have signed (a wallet sends it, packSignatures puts them together)
 //   - every transaction in plain words (src/safe/describe.ts): "Send 100 USDC to bob.eth"
 // Every transaction goes through propose(): one signature, into Safe's queue, where Safe{Wallet} sees it too.
@@ -91,7 +91,7 @@ const IDS = PQ ? Pq.PQ_IDS : [8453, 1, 10, 42161, 137, 43114, 56, 100, 42220, 14
 const nat = (c: number) => CHAINS[c].native.symbol;
 const chainLogo = (t: number) => CHAINS[t] ? `<img class="sx-chain-img" src="${CHAINS[t].logo}" alt="">` : "";
 const api = (chain: number) => `https://api.safe.global/tx-service/${CHAINS[chain].key}/api/v1`;
-// The queue lives in three places, so a slow or down Safe Transaction Service doesn't stop a Safe: Safe's API,
+// The queue lives in three places, so a slow or down Safe Queue Service doesn't stop a Safe: Safe's API,
 // Instant Wallet's shared queue (mainnets; it checks each signature on chain), and this browser.
 const IWQ = "https://instantwallet.io/api/safe/queue";
 const SLOW_MS = 8000;
@@ -103,11 +103,14 @@ const SIM_URL = "https://sim.wedgie.dev";
 // Safe's service goes through /api/safe (our key: without one Safe allows 5,000 reads a month per IP, and one person's
 // page used that up, 10-21), at most 3 at a time (the key: 5 a second). A local preview has no /api: straight there.
 const SAFE = "https://api.safe.global/tx-service/";
+// Safe's Queue Service: waiting transactions, every chain at one address (docs/PLAN-SAFE-QUEUE.md). It takes a signature
+// of up to 2,048 bytes and says no to the whole call for a longer one: a post-quantum one stays out of it
+const QUEUE = "https://api.safe.global/queue/api/v1/multisig-transactions", SIG_MAX = 2048;
 // q: more for /api/safe (&v=<version> keeps an answer for everyone till the version changes, &fresh=1 asks Safe again)
 const via = (url: string, q = "") => {
   const fresh = url.endsWith("?fresh"), u = fresh ? url.slice(0, -6) : url;
-  return u.startsWith(SAFE) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)
-    ? `${location.origin}/api/safe?u=${encodeURIComponent(u.slice(SAFE.length))}${fresh ? "&fresh=1" : ""}${q}` : u;
+  return (u.startsWith(SAFE) || u.startsWith(QUEUE)) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+    ? `${location.origin}/api/safe?u=${encodeURIComponent(u.slice(u.startsWith(SAFE) ? SAFE.length : "https://api.safe.global/".length))}${fresh ? "&fresh=1" : ""}${q}` : u;
 };
 /** Our daily share of Safe's service is used (/api/safe's 429): the rest comes from the chain till tomorrow. */
 const REST = "Safe's service is resting till tomorrow.";
@@ -127,7 +130,7 @@ async function get(url: string, q = "") {
 const within = <T,>(p: Promise<T>, ms = SLOW_MS) => Promise.race([p, sleep(ms).then((): T => { throw new Error("no answer"); })]);
 async function post(url: string, body: unknown) {
   const r = await safeFetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`Safe's API said no: ${r.status} ${(await r.text()).slice(0, 300)}`);
+  if (!r.ok) throw Object.assign(new Error(`Safe's API said no: ${r.status} ${(await r.text()).slice(0, 300)}`), { status: r.status });
 }
 
 // ---- the chain, read through /api/rpc (the shop's Alchemy key; no wallet needed) ----
@@ -1615,9 +1618,9 @@ export function safe(main: HTMLElement) {
     const missed: string[] = [];
     let rest = false;
     await Promise.all([
-      svcGet(`${api(c)}/safes/${a}/multisig-transactions/?executed=false&nonce__gte=${nonce}&ordering=nonce&limit=20`, { ...o, keepMs: 2 * 60_000 })
-        .then((j) => (j.results || []).forEach((t: any) => add(t, t.confirmations || [], true)))
-        .catch((e: any) => { if (e.status === 429) rest = true; else if (e.status !== 404) missed.push("Safe's service"); }),   // 404: a Safe made seconds ago
+      svcGet(`${QUEUE}/queue?safes=${a}:${c}&nonceOrder=asc&limit=50`, { ...o, keepMs: 2 * 60_000 })
+        .then((j) => (j.results || []).forEach((t: any) => add({ ...t, to: t.to ?? Z }, t.confirmations || [], true)))     // null = the zero address
+        .catch((e: any) => { if (e.status === 429) rest = true; else if (e.status !== 404 && e.status !== 422) missed.push("Safe's service"); }),   // 422: a Safe made seconds ago
       useIW(c) ? within(fetch(`${IWQ}?chainId=${c}&safe=${a}`).then((r) => r.json()))
         .then((j) => { if (j.error) throw new Error(j.error); (j.txs || []).forEach((t: any) => add({ ...t.tx, hash: t.hash }, t.sigs)); (j.dropped || []).forEach((h: string) => dropped.add(h.toLowerCase())); })
         .catch(() => missed.push("Instant Wallet")) : null,
@@ -1647,7 +1650,7 @@ export function safe(main: HTMLElement) {
   }
   async function tellOnce(c: number, a: string, h: string, wc: any, ran?: string) {
     // the chain is trusted only when it has the run (its logs can trail a block); "it didn't run" needs Safe's API
-    const [sv, onChain] = ran ? [null, null] : await Promise.all([get(`${api(c)}/multisig-transactions/${h}/`).catch((e: any) => e.status === 404 ? {} : null),
+    const [sv, onChain] = ran ? [null, null] : await Promise.all([get(`${QUEUE}/${h}`).then((t: any): any => ({ isExecuted: !!t.txHash, transactionHash: t.txHash })).catch((e: any) => e.status === 404 ? {} : null),
       within(Hist.ranOnChain(rpcOf(c), c, a, h, true), 20_000).catch(() => null)]);
     if (sv?.isExecuted && onChain) report("ran", c, a, String(sv.transactionHash).toLowerCase() === onChain.transactionHash.toLowerCase() ? [] : [`safe ${sv.transactionHash} chain ${onChain.transactionHash}`]);
     const j = ran ? { isExecuted: true, transactionHash: ran } : sv?.isExecuted ? sv : onChain ? { isExecuted: true, transactionHash: onChain.transactionHash } : sv;
@@ -1670,14 +1673,18 @@ export function safe(main: HTMLElement) {
     mine[h.toLowerCase()] = m;
     try { localStorage.setItem(qKey(c, a), JSON.stringify(mine)); } catch {}
     const toSafe = async () => {
-      const had = (known?.inSafe ? known.confirmations : []).map((x: any) => x.owner);
-      let rest = all.filter((s) => !had.some((o: string) => eqA(o, s.owner)));
-      if (!known?.inSafe && rest.length) {
-        const [first, ...more] = rest;
-        await post(`${api(c)}/safes/${a}/multisig-transactions/`, { ...t, contractTransactionHash: h, sender: first.owner, signature: first.signature, origin: "wedgie.dev/safe" });
-        rest = more;
+      const fits = all.filter((s) => (s.signature.length - 2) / 2 <= SIG_MAX);
+      if (!fits.length) throw new Error("No signature Safe's service takes.");
+      const there = (e: any) => { if (e.status !== 409) throw e; };      // 409: it has that already
+      if (!known?.inSafe) {
+        let had = false;
+        await post(QUEUE, { ...txOf(t), chainId: c, safe: a, signatures: fits.map((s) => s.signature), originName: "wedgie.dev/safe", originUrl: "https://wedgie.dev/safe" })
+          .catch((e) => { there(e); had = true; });
+        if (!had) return;
       }
-      for (const s of rest) await post(`${api(c)}/multisig-transactions/${h}/confirmations/`, { signature: s.signature });
+      // one at a time: a call with one it already has takes none of them
+      const rest = known?.inSafe ? fits.filter((s) => !known.confirmations.some((x: any) => eqA(x.owner, s.owner)) || sigs.includes(s)) : fits;
+      for (const s of rest) await post(`${QUEUE}/${h}/signatures`, { signatures: [s.signature] }).catch(there);
     };
     const toIW = async () => {
       const r = await fetch(IWQ, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: c, safe: a, tx: t, sigs: all, origin: "wedgie.dev/safe" }) });
@@ -1975,7 +1982,7 @@ export function safe(main: HTMLElement) {
     const kept: string[] = [];
     const toSafe = async () => {
       if (!t.inSafe || !useWallet || !real) return;
-      const r = await safeFetch(`${SAFE}${CHAINS[c].key}/api/v2/multisig-transactions/${h}/`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ safeTxHash: h, signature }) });
+      const r = await safeFetch(`${QUEUE}/${h}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ signature }) });
       if (!r.ok && r.status !== 404) kept.push(`Safe's service said no: ${r.status} ${(await r.text()).slice(0, 200)}`);
     };
     const toIW = async () => {
