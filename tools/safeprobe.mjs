@@ -290,7 +290,14 @@ check(await page.isHidden("#s-dock"), "the bottom bar is gone once it ran: " + (
 // 3: send ETH: the wedgie signs, the wallet signs, execute
 const to = E.checksum(E.hex(crypto.randomBytes(20)));
 const asked = await asks();
+// Max, then close: a new Send starts from nothing (12-21: the box was empty but the whole balance was still the amount)
 await page.click("#a-send");
+await page.click("#n-max");
+check(!/^0 ETH/.test(await page.textContent("#n-usd")), "Max: the whole balance: " + await page.textContent("#n-usd"));
+await page.click("#s-sheet-x");
+await page.click("#a-send");
+await page.fill("#n-to", to);
+check(await page.inputValue("#n-amt") === "" && /^0 ETH/.test(await page.textContent("#n-usd")), "Send opened again after Max: the amount is 0, not the old maximum: " + await page.textContent("#n-usd") + " / " + await page.textContent("#n-review"));
 await page.fill("#n-to", to);
 await page.fill("#n-amt", "2");      // dollars: ETH is $2,000 here, so 0.001 ETH
 check(await page.isVisible("#n-cur") && /^0\.001 ETH/.test(await page.textContent("#n-usd")), "Send takes dollars: $2 is 0.001 ETH, shown under it: " + await page.textContent("#n-usd"));
@@ -328,7 +335,7 @@ await page.fill("#n-data", big);
 await page.click("#n-wedgie");
 await says(/In the queue with the wedgie's signature/, "big one queued");
 const kinds = await page.evaluate(() => window.__ports[0]._st.appAsks.map((m) => m.type));
-check(kinds.filter((k) => k === "safe_data").length === 4 && kinds.at(-1) === "safe_sign", `6 KB of data: ${kinds.filter((k) => k === "safe_data").length} safe_data pieces, then safe_sign with data "@"`);
+check(kinds.filter((k) => k === "safe_data").length === 7 && kinds.at(-1) === "safe_sign", `6 KB of data: ${kinds.filter((k) => k === "safe_data").length} safe_data pieces, then safe_sign with data "@"`);
 await page.click("[data-wsign]");
 await says(/That's enough: press Execute/, "wallet signed the big one");
 await page.click("[data-exec]");

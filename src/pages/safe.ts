@@ -2421,7 +2421,7 @@ export function safe(main: HTMLElement) {
   // ---- the sheet ----
   function openSheet(k: typeof sheet) {
     sheet = k; say("");
-    if (k === "send") $("s-new").innerHTML = "";        // a fresh form each time
+    if (k === "send") { $("s-new").innerHTML = ""; maxed = null; }        // a fresh form each time, Max forgotten too
     if (k === "receive") delete $("s-receive").dataset.for;
     $("s-sheet").hidden = false;
     document.body.classList.add("sx-sheet-open");

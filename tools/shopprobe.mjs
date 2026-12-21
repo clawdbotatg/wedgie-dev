@@ -159,16 +159,19 @@ await rpc("anvil_mine", ["0x3"]);
 await page.getByText("Paid, thank you").waitFor({ timeout: 30000 });
 ok(true, "ETH sent instead of USDC: counted at the ETH price, paid");
 
-// 4: paid after the buyer left the page: the shipping computer's list finds it. Shipped to Spain: +$20.
+// 4: paid after the buyer left the page: the shipping computer's list finds it. Shipped to Spain, which wants its import tax prepaid (catalog.ts).
 await page.goto(SITE + "/order");
 await page.waitForFunction(() => !document.querySelector("#o-usdc").disabled);
 const usTotal = await page.locator("#o-total").innerText();
 await page.selectOption("[name=country]", "ES");
 const esTotal = await page.locator("#o-total").innerText();
-ok(Number(esTotal.slice(1)) - Number(usTotal.slice(1)) === 20 && await page.locator("[name=phone]").isVisible() && !(await page.locator("[name=state]").isVisible()),
-  `outside the US: $20 more (${usTotal} -> ${esTotal}), a phone, no US state`);
+const cents = (t) => Math.round(Number(t.replace(/[^0-9.]/g, "")) * 100);
+const { ITEMS, abroadOf, cartLines } = await import("../src/shop/catalog.ts");
+const ship = cartLines({ wedgie: 1, kit: 0, atomic: 0, atomickit: 0, abroad: abroadOf("ES") }, cents(usTotal) - ITEMS.wedgie.cents).find((l) => l.item === "ship");
+ok(ship.tax > 0 && cents(esTotal) - cents(usTotal) === ship.cents && await page.locator("[name=phone]").isVisible() && !(await page.locator("[name=state]").isVisible()),
+  `to Spain: $${ship.cents / 100} more, import tax in it (${usTotal} -> ${esTotal}), a phone, no US state`);
 const third = await newOrder(0, true);
-ok(await page.getByText("Shipping outside the US at $20").isVisible(), "the order shows the $20 shipping line");
+ok(await page.getByText("Shipping and import tax outside the US at $").isVisible(), "the order shows the shipping and import tax line");
 const dep3 = await page.locator("[data-copy]").nth(1).getAttribute("data-copy");
 const price3 = BigInt(Math.round(Number(await page.locator("[data-copy]").first().getAttribute("data-copy")) * 1e6));
 await page.goto("about:blank");
