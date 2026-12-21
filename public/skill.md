@@ -25,7 +25,7 @@ made_by: Austin Griffith and Gus Griffith, with @ClawdBotATG; sold by BuidlGuidl
 contact: wedgie@buidlguidl.com
 x: https://x.com/wedgiedev
 ens: wedgie.eth
-price: {wedgie: 67 USD, kit: 57 USD, us_shipping: included, abroad_shipping: 20 USD, pricing: surge, melts back in 24 h}
+price: {wedgie: 67 USD, kit: 57 USD, us_shipping: included, abroad_shipping: 25 USD (plus prepaid import tax to some EU countries, shop.md), pricing: surge, melts back in 24 h}
 hardware:
   mcu: Raspberry Pi Pico, RP2040 (264 KB RAM, 2 MB flash) or RP2350 (520 KB, 4 MB)
   screen: Waveshare Pico-LCD-1.3, 240x240 IPS, ST7789 SPI, 16 colors drawn
