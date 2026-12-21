@@ -1,6 +1,6 @@
 # Plan: move /safe to the Safe Queue Service
 
-Not started. Written 2026-11-30.
+On wedgie.dev since 2026-12-21. Written 2026-11-30.
 
 ## Why
 
@@ -54,25 +54,23 @@ Details:
 - `safes/{address}/` and `creation/`.
 - Instant Wallet's own queue (`IWQ`, `src/pages/safe.ts:84`).
 
-## Check first
+## Checked (2026-12-21, Base, the real service)
 
-1. **Delete with a wedgie proposer.** The new delete takes only EOA and `eth_sign` signatures. A transaction
-   proposed by a wedgie (a contract signature) may not be removable. The guide does not say. Try it on a test
-   Safe before writing code.
-2. **A wedgie as first signer.** The first signature names the proposer: an owner, a delegate, or an owner
-   of an owner Safe. Check that a contract signature from a wedgie owner is taken as the first one.
-3. **Old transactions.** Ones with no proposer on record show `proposedVia: UNKNOWN` and cannot be deleted
-   (422). /safe should say so, not show an error.
+Instant Wallet's `web/tools/safe-queue-check.mts` and `tools/safelive.mjs` here.
 
-## Steps
+- **A wedgie as first signer:** taken.
+- **Delete:** only the wallet that proposed it can. A wedgie can't, not even its own proposal ("Only EOA and ETH_SIGN
+  signatures are supported"). Its Remove goes to Instant Wallet's queue, which hides it on every wedgie.dev page;
+  Safe{Wallet} still shows it, and the page says so before it asks.
+- **The delete message** has the new service's name in it. Instant Wallet's queue takes that and the old one (what the
+  wedgie's app signs), so the app needs no update.
+- **A signature may be 2,048 bytes at most.** A post-quantum one isn't sent: /pqsafe shares by Instant Wallet's queue and the link.
+- **An unknown hash** is a 404. One it already has is a 409: the page then sends each signature on its own.
 
-1. Do the three checks above on a test Safe with `curl` and our key.
-2. `api/safe.ts`: allow the queue paths (GET, POST, DELETE), keep the cache and the daily budget.
-3. `src/pages/safe.ts`: the five calls in the table, and read the new answer shape.
-4. `tools/safeprobe.mjs` (fake service), `tools/safelive.mjs` (real service) and `tools/safecompare.mjs`:
-   move them too, then run them.
-5. Ship, then check a real proposal shows up in Safe{Wallet} and one made there shows up on /safe.
-6. Do Instant Wallet the same way: its plan is `docs/SAFE-QUEUE.md` in that repo.
+## Left
+
+1. Try it with a real wedgie.
+2. After that date: take the old paths out of `api/safe.ts` (kept for pages opened before the move).
 
 ## Learn more
 

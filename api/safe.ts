@@ -1,4 +1,5 @@
-// /api/safe?u=<path>: /safe's calls to Safe's Transaction Service (api.safe.global/tx-service/<path>), with our key
+// /api/safe?u=<path>: /safe's calls to Safe's two services, with our key. <chain>/api/v1/... = the Transaction Service
+// (a person's Safes, history); queue/api/v1/... = the Queue Service (waiting transactions, docs/PLAN-SAFE-QUEUE.md)
 // (SAFE_API_KEY, developer.safe.global, Austin's ethereum.org Google). The free plan: 50K a month, 5 a second; the
 // next is €199 a month. Without a key Safe allows 5,000 a month per IP, and one person's page used that up (10-21).
 // So it's spent carefully:
@@ -15,19 +16,21 @@
 // passed on as is (counted, never capped). Never log a body here.
 import { env, json, oops, crossSite, db } from "./_shop.js";
 
-const BASE = "https://api.safe.global/tx-service/";
+const urlOf = (p: string) => `https://api.safe.global/${p.startsWith("queue/") ? "" : "tx-service/"}${p}`;
 const DAY_CAP = 1500;
 // <chain>/api/v1/<safes|owners|multisig-transactions>/..., nothing else
-const PATH = /^[a-z0-9-]+\/api\/v1\/(safes|owners|multisig-transactions)\/[\w\-./?=&,]*$/;
+const PATH = /^(?!queue\/)[a-z0-9-]+\/api\/v1\/(safes|owners|multisig-transactions)\/[\w\-./?=&,]*$/;
+// the Queue Service: a Safe's waiting list, one transaction, a proposal, signatures. No slash at the end
+const QUEUE = /^queue\/api\/v1\/multisig-transactions(\/queue\?[\w\-=&:]+|\/0x[0-9a-fA-F]{64}(\/signatures)?)?$/;
 // how long an answer is kept: a person's Safes a day (Refresh asks again), a Safe's creation for good, history with its
 // version 30 min, the queue 100 s, the rest briefly
 const KEEP = (p: string, v: string) => /\/creation\/$/.test(p) ? 365 * 86_400_000 : /^[^/]+\/api\/v1\/owners\//.test(p) ? 86_400_000
-  : /all-transactions/.test(p) ? v ? 30 * 60_000 : 60_000 : /executed=false/.test(p) ? 100_000 : 15_000;
+  : /all-transactions/.test(p) ? v ? 30 * 60_000 : 60_000 : /executed=false|\/queue\?/.test(p) ? 100_000 : 15_000;
 const HIT = new Map<string, { at: number; status: number; body: string }>();
 
 const pass = (status: number, body: string) => new Response(body, { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const headers = () => ({ "Content-Type": "application/json", ...(env("SAFE_API_KEY") ? { Authorization: `Bearer ${env("SAFE_API_KEY")}` } : {}) });
-const path = (req: Request) => { const u = new URL(req.url).searchParams.get("u") || ""; return PATH.test(u) && !u.includes("..") ? u : ""; };
+const path = (req: Request) => { const u = new URL(req.url).searchParams.get("u") || ""; return (PATH.test(u) || QUEUE.test(u)) && !u.includes("..") ? u : ""; };
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** One more call to Safe: false when today's share is used. The database down: allowed. */
@@ -66,7 +69,7 @@ export async function GET(req: Request) {
     } catch {}
   }
   if (!await spend(req, true)) return oops("Safe's service is resting till tomorrow.", 429);
-  const r = await fetch(BASE + p, { headers: headers(), signal: AbortSignal.timeout(8000) }).catch(() => null);
+  const r = await fetch(urlOf(p), { headers: headers(), signal: AbortSignal.timeout(8000) }).catch(() => null);
   if (!r) return oops("Safe's service didn't answer.", 502);
   const body = await r.text();
   if (r.ok || r.status === 404) {
@@ -84,27 +87,28 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   if (crossSite(req)) return oops("Not from wedgie.dev.", 403);
   const p = path(req);
-  if (!p || !/\/(multisig-transactions|confirmations)\/$/.test(p)) return oops("Not allowed.", 403);
+  if (!p || !(p.startsWith("queue/") ? /\/(multisig-transactions|signatures)$/ : /\/(multisig-transactions|confirmations)\/$/).test(p)) return oops("Not allowed.", 403);
   const text = await req.text();
   if (text.length > 200_000) return oops("Too big.", 413);
   await spend(req, false);
-  const r = await fetch(BASE + p, { method: "POST", headers: headers(), body: text, signal: AbortSignal.timeout(15000) }).catch(() => null);
+  const r = await fetch(urlOf(p), { method: "POST", headers: headers(), body: text, signal: AbortSignal.timeout(15000) }).catch(() => null);
   if (!r) return oops("Safe's service didn't answer.", 502);
   // a new proposal or signature: the queue's next read must see it
-  const safe = p.match(/safes\/(0x[0-9a-fA-F]{40})/)?.[1]?.toLowerCase();
+  const safe = (p.match(/safes\/(0x[0-9a-fA-F]{40})/) || text.match(/"safe":"(0x[0-9a-fA-F]{40})"/))?.[1]?.toLowerCase();
   for (const k of HIT.keys()) if (k.includes("multisig-transactions") && (!safe || k.toLowerCase().includes(safe))) HIT.delete(k);
   return pass(r.status, await r.text());
 }
 
-/** Remove a queued transaction: <chain>/api/v2/multisig-transactions/<safeTxHash>/, body { safeTxHash, signature }. */
+/** Remove a queued transaction: queue/api/v1/multisig-transactions/<safeTxHash>, body { signature }. The other path: pages
+ *  still open from before the move (it stops 19 January 2027). */
 export async function DELETE(req: Request) {
   if (crossSite(req)) return oops("Not from wedgie.dev.", 403);
   const u = new URL(req.url).searchParams.get("u") || "";
-  if (!/^[a-z0-9-]+\/api\/v2\/multisig-transactions\/0x[0-9a-fA-F]{64}\/$/.test(u)) return oops("Not allowed.", 403);
+  if (!/^(queue\/api\/v1\/multisig-transactions\/0x[0-9a-fA-F]{64}|(?!queue\/)[a-z0-9-]+\/api\/v2\/multisig-transactions\/0x[0-9a-fA-F]{64}\/)$/.test(u)) return oops("Not allowed.", 403);
   const text = await req.text();
   if (text.length > 2000) return oops("Too big.", 413);
   await spend(req, false);
-  const r = await fetch(BASE + u, { method: "DELETE", headers: headers(), body: text, signal: AbortSignal.timeout(15000) }).catch(() => null);
+  const r = await fetch(urlOf(u), { method: "DELETE", headers: headers(), body: text, signal: AbortSignal.timeout(15000) }).catch(() => null);
   if (!r) return oops("Safe's service didn't answer.", 502);
   for (const k of HIT.keys()) if (k.includes("multisig-transactions")) HIT.delete(k);
   return pass(r.status, r.status === 204 ? "{}" : await r.text());

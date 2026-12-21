@@ -71,7 +71,7 @@ function safeSign(m) {
 const Z32 = new Uint8Array(32);
 const setup = E.call("setup(address[],uint256,address,bytes,address,address,uint256,address)",
   [E.dynAddrs([me]), E.word(1), Z32, E.dynBytes("0x"), E.aword(E.FALLBACK_HANDLER), Z32, Z32, Z32]);
-const h0 = await rpc("eth_sendTransaction", [{ from: me, to: E.SAFE_FACTORY, data: E.call("createProxyWithNonce(address,bytes,uint256)", [E.aword(E.SAFE_L2), E.dynBytes(setup), E.word(7)]) }]);
+const h0 = await rpc("eth_sendTransaction", [{ from: me, to: E.SAFE_FACTORY, gas: "0x7a120", data: E.call("createProxyWithNonce(address,bytes,uint256)", [E.aword(E.SAFE_L2), E.dynBytes(setup), E.word(7)]) }]);
 let rc = null;
 while (!rc) rc = await rpc("eth_getTransactionReceipt", [h0]);
 const mine = E.checksum("0x" + rc.logs.find((l) => l.topics[0] === E.PROXY_CREATION).topics[1].slice(26));
@@ -79,7 +79,7 @@ await rpc("anvil_setBalance", [mine, "0xde0b6b3a7640000"]);     // 1 ETH
 // a Safe only the wedgie owns, that Safe's API doesn't list: only the wedgie's own list (safe_list) knows it
 const setup2 = E.call("setup(address[],uint256,address,bytes,address,address,uint256,address)",
   [E.dynAddrs([signer]), E.word(1), Z32, E.dynBytes("0x"), E.aword(E.FALLBACK_HANDLER), Z32, Z32, Z32]);
-const h1 = await rpc("eth_sendTransaction", [{ from: me, to: E.SAFE_FACTORY, data: E.call("createProxyWithNonce(address,bytes,uint256)", [E.aword(E.SAFE_L2), E.dynBytes(setup2), E.word(8)]) }]);
+const h1 = await rpc("eth_sendTransaction", [{ from: me, to: E.SAFE_FACTORY, gas: "0x7a120", data: E.call("createProxyWithNonce(address,bytes,uint256)", [E.aword(E.SAFE_L2), E.dynBytes(setup2), E.word(8)]) }]);
 let rc1 = null;
 while (!rc1) rc1 = await rpc("eth_getTransactionReceipt", [h1]);
 const hidden = E.checksum("0x" + rc1.logs.find((l) => l.topics[0] === E.PROXY_CREATION).topics[1].slice(26));
@@ -121,34 +121,52 @@ await ctx.route(/\/api\/rpc\?chain=8453$/, async (r) => {
   if (busyFor > 0 && /eth_getCode|eth_call/.test(r.request().postData())) { busyFor--; return r.fulfill({ status: 429, headers: { "access-control-allow-origin": "*" }, body: "rate limited" }); }
   r.fulfill({ headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: await rpcRaw(r.request().postData()) });
 });
-// Safe's Transaction Service, in memory (owners from the chain)
-const txs = new Map();
-const known = [mine];      // Safes the fake API can list     // safeTxHash -> the API's multisig transaction
+// Safe's two services, in memory (owners from the chain): the Queue Service (waiting transactions, as the real one
+// answers: null for the zero address, 409 for one it has, no threshold in a row) and the Transaction Service's list of Safes.
+// A pending call to the old service is a FAIL: those stop on 19 January 2027
+const txs = new Map();     // safeTxHash -> the Queue Service's row
+const known = [mine];      // Safes the fake API can list
 const sigOwner = (sig) => (E.bytes(sig)[64] === 0 ? E.checksum("0x" + sig.slice(26, 66)) : E.checksum(me));   // contract: r = owner; EOA: the one wallet here
+const oldCalls = [];
 let safeDown = false;      // step 3c: Safe's service is down
 let iwDown = false;        // step 3c2: Instant Wallet's queue too
 await ctx.route("https://api.safe.global/**", async (r) => {
-  if (safeDown) return r.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "down" });
-  const u = new globalThis.URL(r.request().url()), p = u.pathname.replace(/^\/tx-service\/\w+\/api\/v1/, ""), cors = { "access-control-allow-origin": "*" };
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,DELETE" };
   const json = (b, status = 200) => r.fulfill({ status, headers: cors, contentType: "application/json", body: JSON.stringify(b) });
+  const u = new globalThis.URL(r.request().url()), method = r.request().method();
+  if (method === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+  if (/multisig-transactions/.test(u.pathname) && !u.pathname.startsWith("/queue/")) oldCalls.push(`${method} ${u.pathname}`);
+  if (safeDown) return r.fulfill({ status: 503, headers: cors, body: "down" });
+  const p = u.pathname.replace(/^\/queue\/api\/v1\/multisig-transactions/, "Q").replace(/^\/tx-service\/\w+\/api\/v1/, "");
+  const none = (a) => (a && !/^0x0{40}$/.test(a) ? a : null);
   let m;
-  if (r.request().method() === "POST") {
+  if (method === "POST") {
     const b = JSON.parse(r.request().postData());
-    if ((m = p.match(/^\/safes\/(0x\w+)\/multisig-transactions\/$/))) {
-      if (!(await owners(m[1])).some((o) => eq(o, b.sender))) return json({ sender: "not an owner" }, 422);
-      txs.set(b.contractTransactionHash, { ...b, safe: m[1], safeTxHash: b.contractTransactionHash, confirmations: [{ owner: b.sender, signature: b.signature }] });
-      return json({}, 201);
+    const bad = async (safe, sigs) => { const os = await owners(safe); return !sigs?.length || sigs.some((x) => E.bytes(x).length > 2048 || !os.some((o) => eq(o, sigOwner(x)))); };
+    if (p === "Q") {
+      const h = E.safeTxHash(b.chainId, b.safe, b);
+      if (await bad(b.safe, b.signatures)) return json({ detail: "not an owner's signature" }, 422);
+      if (txs.has(h)) return json({ detail: "already exists" }, 409);
+      const { signatures, ...t } = b;
+      txs.set(h, { ...t, value: String(t.value), nonce: String(t.nonce), to: none(t.to), gasToken: none(t.gasToken), refundReceiver: none(t.refundReceiver), safeTxHash: h, txHash: null, failed: null,
+        proposer: sigOwner(signatures[0]), confirmations: signatures.map((x) => ({ owner: sigOwner(x), signature: x })) });
+      return json(txs.get(h), 201);
     }
-    if ((m = p.match(/^\/multisig-transactions\/(0x\w+)\/confirmations\/$/))) {
-      txs.get(m[1]).confirmations.push({ owner: sigOwner(b.signature), signature: b.signature });
-      return json({}, 201);
+    if ((m = p.match(/^Q\/(0x\w+)\/signatures$/))) {
+      const t = txs.get(m[1]);
+      if (!t) return json({ detail: "not found" }, 404);
+      if (await bad(t.safe, b.signatures)) return json({ detail: "not an owner's signature" }, 422);
+      if (b.signatures.some((x) => t.confirmations.some((c) => eq(c.owner, sigOwner(x))))) return json({ detail: "already confirmed" }, 409);
+      t.confirmations.push(...b.signatures.map((x) => ({ owner: sigOwner(x), signature: x })));
+      return json(t.confirmations, 201);
     }
     return json({}, 404);
   }
-  if ((m = p.match(/^\/safes\/(0x\w+)\/multisig-transactions\/$/))) {
-    const n = await num(m[1], "nonce()"), th = await num(m[1], "getThreshold()");
-    return json({ results: [...txs.values()].filter((t) => eq(t.safe, m[1]) && +t.nonce >= n).map((t) => ({ ...t, confirmationsRequired: th })).sort((a, b) => a.nonce - b.nonce) });
+  if (p === "Q/queue") {
+    const [safe] = u.searchParams.get("safes").split(":"), n = await num(safe, "nonce()");
+    return json({ results: [...txs.values()].filter((t) => eq(t.safe, safe) && +t.nonce >= n).sort((a, b) => a.nonce - b.nonce) });
   }
+  if ((m = p.match(/^Q\/(0x\w+)$/))) return txs.has(m[1]) ? json(txs.get(m[1])) : json({ detail: "not found" }, 404);
   if ((m = p.match(/^\/owners\/(0x\w+)\/safes\/$/))) {     // Base only; the Safes this probe knows, by their owners on chain
     if (!u.pathname.includes("/tx-service/base/")) return json({ safes: [] });
     const out = [];
@@ -438,7 +456,7 @@ check(onWedgie.includes(`8453:${made.toLowerCase()}`) && onWedgie.includes(`8453
 // wallet's tx waits in B's queue; "Sign with wedgie via A": the wedgie signs A's approveHash, the wallet runs it, B counts it
 const setupB = E.call("setup(address[],uint256,address,bytes,address,address,uint256,address)",
   [E.dynAddrs([hidden, me]), E.word(2), Z32, E.dynBytes("0x"), E.aword(E.FALLBACK_HANDLER), Z32, Z32, Z32]);
-const hB = await rpc("eth_sendTransaction", [{ from: me, to: E.SAFE_FACTORY, data: E.call("createProxyWithNonce(address,bytes,uint256)", [E.aword(E.SAFE_L2), E.dynBytes(setupB), E.word(9)]) }]);
+const hB = await rpc("eth_sendTransaction", [{ from: me, to: E.SAFE_FACTORY, gas: "0x7a120", data: E.call("createProxyWithNonce(address,bytes,uint256)", [E.aword(E.SAFE_L2), E.dynBytes(setupB), E.word(9)]) }]);
 let rcB = null;
 while (!rcB) rcB = await rpc("eth_getTransactionReceipt", [hB]);
 const nest = E.checksum("0x" + rcB.logs.find((l) => l.topics[0] === E.PROXY_CREATION).topics[1].slice(26));
@@ -487,6 +505,7 @@ if (out) {
   await page.click("#a-receive");
   await page.screenshot({ path: `${out}/safe-6-receive.png` });
 }
+check(!oldCalls.length, "nothing about a waiting transaction asks the old Transaction Service " + [...new Set(oldCalls)].join("; "));
 check(!errs.length, "no page errors " + errs.join("; "));
 await browser.close();
 console.log(bad ? `${bad} failed` : "all passed");
