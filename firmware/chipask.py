@@ -24,5 +24,9 @@ def ok(app):
             W.log("chip refused", app.get("mod"))
         return yes
     import slot, ui
-    return slot._asking(lambda: ui.ask(slot.d, "Use the secure chip?", big=str(app.get("name") or app.get("mod"))[:14],
-                                       ms=slot.ASK_MS))
+    ok = slot._asking(lambda: ui.ask(slot.d, "Use the secure chip?", big=str(app.get("name") or app.get("mod"))[:14],
+                                     ms=slot.ASK_MS))
+    # The answer, drawn at once: an app (or a file a computer runs) that draws nothing next left the question up,
+    # and the green button looked dead (Austin, 12-21). The app's next screen goes over it.
+    ui.page(slot.d, "Chip allowed" if ok else "Chip refused", [(str(app.get("name") or app.get("mod"))[:14], ui.MUTED)])
+    return ok

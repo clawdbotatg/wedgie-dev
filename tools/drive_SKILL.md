@@ -15,21 +15,21 @@ or an ATECC608) **wedged** between the boards on I2C. It runs MicroPython plus t
 into one app, and asks on its own screen before anything that matters. Games, tools, and a hardware signer for a
 Safe multisig. Everything is MIT. Home: https://wedgie.dev
 
-**The current firmware is 0.3.92.** If a wedgie's `hello` says older, update it first: everything here assumes
+**The current firmware is 0.3.93.** If a wedgie's `hello` says older, update it first: everything here assumes
 current firmware.
 
 ```yaml
 name: wedgie
 site: https://wedgie.dev
 skill_index: https://wedgie.dev/skill.md          # this file
-firmware: 0.3.92
+firmware: 0.3.93
 license: MIT (hardware design, case, firmware, site, art)
 source: https://github.com/clawdbotatg/wedgie-dev
 made_by: Austin Griffith and Gus Griffith, with @ClawdBotATG; sold by BuidlGuidl DAO LLC
 contact: wedgie@buidlguidl.com
 x: https://x.com/wedgiedev
 ens: wedgie.eth
-price: {wedgie: 67 USD, kit: 57 USD, us_shipping: included, abroad_shipping: 20 USD, pricing: surge, melts back in 24 h}
+price: {wedgie: 67 USD, kit: 57 USD, us_shipping: included, abroad_shipping: 25 USD (plus prepaid import tax to some EU countries, shop.md), pricing: surge, melts back in 24 h}
 hardware:
   mcu: Raspberry Pi Pico, RP2040 (264 KB RAM, 2 MB flash) or RP2350 (520 KB, 4 MB)
   screen: Waveshare Pico-LCD-1.3, 240x240 IPS, ST7789 SPI, 16 colors drawn
@@ -223,7 +223,7 @@ https://instantwallet.io. Details: safe.md.
 
 # Talk to a wedgie over USB
 
-Part of the wedgie skills. Index: https://wedgie.dev/skill.md. **The current firmware is 0.3.92**; if `hello`
+Part of the wedgie skills. Index: https://wedgie.dev/skill.md. **The current firmware is 0.3.93**; if `hello`
 says older, run `wedgie.py update` first.
 
 ## Talk to it directly
@@ -355,7 +355,7 @@ from answering. Hold **Y**: no WEDGIE drive this time (debugging only).
 
 ## The USB requests
 
-    {"id":1,"type":"hello"}              -> {"type":"hello","version":"0.3.92","fw":"wedgie-0.3.92","uid":...,"short":"023277",
+    {"id":1,"type":"hello"}              -> {"type":"hello","version":"0.3.93","fw":"wedgie-0.3.93","uid":...,"short":"023277",
                                              "board":...,"chip":"OPTIGA Trust M","running":"buttons","sealed":true,"open":false,
                                              "ram":63000,"free":1118208,"slot":1,"jobs":3,"bin":4096,...}
     {"id":2,"type":"shot"}               -> {"type":"shot","i":0,"n":38,"w":240,"h":240,"fmt":"rgb565be","data":"<base64>"} x n
@@ -1114,8 +1114,12 @@ Part of the wedgie skills. Index: https://wedgie.dev/skill.md. Or build one your
 ## Shipping
 
 - **US:** included (USPS Ground Advantage).
-- **Outside the US:** a flat **$20** per order; you pay any import tax or duty on arrival. Province, postal code and
-  a phone number are asked. Not shipped to US-embargoed places (Cuba, Iran, North Korea, Syria, Russia, Belarus)
+- **Outside the US:** a flat **$25** per order; you pay any import tax or duty on arrival. Province, postal code and
+  a phone number are asked.
+- **Import tax paid up front:** Germany, the Netherlands, France, Spain, Italy, Austria, Belgium, Denmark, Finland,
+  Estonia, Sweden, Portugal, Luxembourg, Slovakia, Malta, Monaco and Andorra want the import tax and duty paid before the box leaves the US, so it's added to the order:
+  about 23% of the goods plus a fee ($28 to $36 on one wedgie; Denmark $64, Andorra $8). Nothing to pay on arrival.
+  At most $150 of goods per order there (a customs limit); make two orders for more. Not shipped to US-embargoed places (Cuba, Iran, North Korea, Syria, Russia, Belarus)
   or where USPS doesn't take mail.
 
 ## Paying
