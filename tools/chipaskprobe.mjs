@@ -21,7 +21,7 @@ def run():
     except Exception as e:
         print("ZAP chip:", e)
     import lcd, ui
-    print("ZAP question still up", lcd.LCD().pixel(3, 200) == ui.GREEN)
+    print("ZAP question still up", lcd.LCD().pixel(20, 200) == ui.GREEN)     # inside the red border
     try:
         print("ZAP rand", len(wedgie.rand(8)))
     except Exception as e:
