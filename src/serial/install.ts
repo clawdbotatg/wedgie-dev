@@ -278,10 +278,12 @@ async function helloOf(r: Repl) {
   return null;
 }
 /** 0.3.12+ installs, updates and uninstalls only through its checked question: never the red FULL CONTROL
- *  one (Austin 10-25: "I should not see this when I go to update my firmware"; 10-26: an install asked it). */
-async function checkedOnly(r: Repl, m: Manifest) {
+ *  one (Austin 10-25: "I should not see this when I go to update my firmware"; 10-26: an install asked it).
+ *  unsigned: an app from a GitHub repo someone added themselves. It's in no signed list, so FULL CONTROL is
+ *  its only way on (Austin 12-21; issue 4). */
+async function checkedOnly(r: Repl, m: Manifest, unsigned = false) {
   const h = await helloOf(r);
-  if (h?.version && cmpVersion(h.version, "0.3.12") >= 0) throw new Error(m.signed ? "the wedgie didn't take it. Unplug it, plug it in, try again" : NOT_SIGNED);
+  if (h?.version && cmpVersion(h.version, "0.3.12") >= 0 && !unsigned) throw new Error(m.signed ? "the wedgie didn't take it. Unplug it, plug it in, try again" : NOT_SIGNED);
   // No answer isn't "old firmware" (audit 11-13): an app that keeps quiet got Ctrl-C next, and a locked wedgie
   // answers that with FULL CONTROL, right after its person clicked Update. Only a board whose REPL is open
   // already (bare MicroPython: nothing to lock) goes on without a hello.
@@ -542,7 +544,7 @@ export async function useApp(r: Repl, cart: Cart, onProgress: (p: number, what: 
       return { written: j.sent, restarted: true };
     }
   }
-  if (opts.launcher !== false) await checkedOnly(r, m);
+  if (opts.launcher !== false) await checkedOnly(r, m, !!cart.unreviewed);
   onProgress(0, "opening the slot");
   if (opts.launcher === false) { await r.enter({ reset: false }); await busy(r, `Installing ${cart.name}`); }
   else await takeOver(r, (s) => { askHint(s); if (s) onProgress(0, s); }, `Install ${cart.name}`);
