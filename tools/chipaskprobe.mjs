@@ -20,6 +20,8 @@ def run():
         print("ZAP chip open")
     except Exception as e:
         print("ZAP chip:", e)
+    import lcd, ui
+    print("ZAP question still up", lcd.LCD().pixel(3, 200) == ui.GREEN)
     try:
         print("ZAP rand", len(wedgie.rand(8)))
     except Exception as e:
@@ -52,6 +54,7 @@ function run(mod, record, { modified = false, key = null, under = null } = {}) {
   return { out: h.out, waited };
 }
 const through = (o) => ASKED.test(o) && !REFUSED.test(o) || /ZAP chip open/.test(o);
+const cleared = (o) => /ZAP question still up False/.test(o);       // the yes bar is gone once it's answered (12-21)
 const rand = (o) => /ZAP rand 8/.test(o);
 
 let r = run("zap", { chipuse: true });
@@ -64,8 +67,10 @@ r = run("safe", {});
 check(through(r.out) && rand(r.out), "from before 0.3.79, Safe Signer: let through");
 r = run("zap", { chipuse: false }, { modified: true, key: "A" });
 check(r.waited && through(r.out) && rand(r.out), "full control was given: it asks, green lets it through");
+check(cleared(r.out), "and the question is gone from the screen");
 r = run("zap", { chipuse: true }, { modified: true, key: "Y" });
 check(r.waited && REFUSED.test(r.out) && rand(r.out), "full control was given: it asks, red refuses");
+check(cleared(r.out), "and the question is gone from the screen");
 // one question at a time (0.3.82): the computer's own question, sent while the chip question is up, isn't drawn
 // over it (one press of green answered both: the chip's yes went to words no longer on the screen)
 r = run("zap", { chipuse: false }, { modified: true, key: "A", under: { id: 7, type: "rm", path: "/saves/zap/x" } });
