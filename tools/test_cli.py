@@ -130,5 +130,38 @@ _b = io.StringIO()
 cli.Plain(_b).write("ok\x1b[2J\x1b]0;evil\x07 name\tx\n\x9b31mred\x1b[0m\x00 done")
 check(_b.getvalue() == "ok name\tx\nred done", "printed device text loses its escape sequences (%r)" % _b.getvalue())
 check("sys.stdout, sys.stderr = Plain(sys.stdout), Plain(sys.stderr)" in src, "every print goes through it")
+# run, killed by a time limit or a closed terminal: the wedgie still goes back to its app (12-21: it stayed stopped, a
+# question it had answered frozen on its screen). Each signal, sent while the file runs.
+import signal, tempfile  # noqa: E402
+_f = tempfile.NamedTemporaryFile("w", suffix=".py", delete=False)
+_f.write("pass")
+_f.close()
+for name in ("SIGTERM", "SIGHUP", "SIGALRM"):
+    if not hasattr(signal, name):
+        continue
+
+    class Run:
+        did = []
+        s = types.SimpleNamespace(write=lambda b: Run.did.append(b))
+
+        def enter(self): Run.did.append("enter")
+        def exec(self, *a, **k): os.kill(os.getpid(), getattr(signal, name))
+        def leave(self, *a): Run.did.append("leave")
+        def close(self): pass
+
+    Run.did = []
+    was, argv, out, err = cli.pick, sys.argv, sys.stdout, sys.stderr
+    olds = {n: signal.getsignal(getattr(signal, n)) for n in ("SIGTERM", "SIGHUP", "SIGALRM") if hasattr(signal, n)}
+    cli.pick, sys.argv = (lambda a: Run()), ["wedgie.py", "run", _f.name]
+    try:
+        cli.main()
+    except SystemExit:
+        pass
+    finally:
+        cli.pick, sys.argv, sys.stdout, sys.stderr = was, argv, out, err
+        for n, h in olds.items():
+            signal.signal(getattr(signal, n), h)
+    check(Run.did == ["enter", b"\x03", "leave"], "run, %s: stops the file and starts its app again (%r)" % (name, Run.did))
+os.unlink(_f.name)
 print("\n%s" % ("ALL OK" if not bad else "%d FAILED" % bad))
 sys.exit(1 if bad else 0)

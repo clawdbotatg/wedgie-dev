@@ -974,6 +974,13 @@ def main():
             wg.leave(reset=False)
         elif c == "run":
             src = open(args.rest[0]).read()
+            # killed (a time limit, a closed terminal) is a Ctrl-C too: else the wedgie stays stopped, off its app
+            import signal
+            def stop(*_):
+                raise KeyboardInterrupt
+            for n in ("SIGTERM", "SIGHUP", "SIGALRM"):
+                if hasattr(signal, n):          # (Windows has only SIGTERM)
+                    signal.signal(getattr(signal, n), stop)
             wg.enter()
             try:
                 wg.exec(src, timeout=24 * 3600, echo=True)
