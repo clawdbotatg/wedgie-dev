@@ -33,8 +33,9 @@ hv = re.findall(r'"version":"([0-9.]+)"', usb)
 check(hv and all(v == version for v in hv), "usb.md's hello example says %s" % hv)
 
 guides = sorted(set(re.findall(r"https://wedgie\.dev/([a-z0-9]+\.md)", skill.split("## Which guide")[0])))
-bad_g = [g for g in guides if not (root / "public" / g).exists()
-         or g != "lore.md" and not (root / "public" / g).read_text().startswith("---\nname: ")]   # lore.md: a story, from LORE.md
+# lore.md: a story, no frontmatter; the build copies it from LORE.md (tools/fw.mjs), so a fresh checkout has only that
+bad_g = [g for g in guides if (not (root / "LORE.md").exists() if g == "lore.md" else not (root / "public" / g).exists()
+         or not (root / "public" / g).read_text().startswith("---\nname: "))]
 check(not bad_g, "every guide in skill.md's index is in public/ with frontmatter (%s)%s" % (" ".join(guides), ": bad " + " ".join(bad_g) if bad_g else ""))
 off = [g for g in guides if g not in PARTS and g != "lore.md"]
 check(not off, "every guide but lore.md goes on the next drive (skilldoc PARTS)%s" % (": missing " + " ".join(off) if off else ""))
