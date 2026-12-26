@@ -4,7 +4,7 @@
 export type Screen =
   | { kind: "off" }
   | { kind: "loading"; p: number; title?: string; what?: string; sub?: string }
-  | { kind: "ask"; job: string; ver?: string }
+  | { kind: "ask"; job: string; ver?: string; red?: boolean }     // red: the FULL CONTROL question
   | { kind: "id"; id: string; sub?: string }
   | { kind: "color"; css: string }
   | { kind: "text"; text: string }

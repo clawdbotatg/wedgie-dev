@@ -254,7 +254,7 @@ export function wedgiePage(main: HTMLElement, id: string, go: (path: string) => 
       case "live": return canvas;
       case "id": return idCanvas(s.id, s.sub);
       case "color": return colorScreen(s.css);
-      case "ask": return askScreen(s.job, true, "", s.ver);           // what the wedgie asks, as it asks it
+      case "ask": return askScreen(s.job, !s.red, "", s.ver);           // what the wedgie asks, as it asks it
       case "loading": return bootScreen(s.title || "Installing", s.what || "", s.p, s.sub);   // the wedgie's own boot bar
       case "text": return idCanvas(s.text);
       default: return colorScreen("#101012");
@@ -594,7 +594,7 @@ Not covered: apps and MicroPython itself.
     const T = `Installing ${c.name}`, sub = appVer(c);
     setScreen({ kind: "loading", p: 0, title: T, sub });
     try {
-      const res = await useApp(r, c, (p, what) => { inserting[c.mod] = p; meter(p, what === ASK_TEXT ? "" : what); setScreen(what === ASK_TEXT ? { kind: "ask", job: `Install ${c.name}`, ver: sub } : { kind: "loading", p, title: T, what, sub }); paint(); }, { manifest: view() });
+      const res = await useApp(r, c, (p, what) => { inserting[c.mod] = p; meter(p, what === ASK_TEXT ? "" : what); setScreen(what === ASK_TEXT ? { kind: "ask", job: `Install ${c.name}`, ver: sub, red: !!c.unreviewed } : { kind: "loading", p, title: T, what, sub }); paint(); }, { manifest: view() });
       delete inserting[c.mod];
       status(`Restarting it into <b>${esc(c.name)}</b>…${askTime()}`);
       // The soft reset: a fresh heap for the new app (a checked install restarts itself). The port may drop;
