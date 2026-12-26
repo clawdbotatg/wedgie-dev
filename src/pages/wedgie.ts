@@ -646,12 +646,12 @@ Not covered: apps and MicroPython itself.
     }
   }
 
-  let savesList: FS.Entry[] | null = null, savesFor = "";
+  let savesList: FS.Entry[] | null = null;
   let confirmSave = "";
   const gameName = (g: string) => view()?.carts.find((c) => c.mod === g)?.name || g;
   async function loadSaves() {
     const got = await withFiles("Reading saves", (r, lv) => FS.ls(r, "/saves", lv));
-    if (got) { savesList = got.files; savesFor = id; paintSaves(); }
+    if (got) { savesList = got.files; paintSaves(); }
   }
   function paintSaves() {
     const box = $("#d-saves"), note = $("#d-saves-note");
@@ -827,6 +827,7 @@ Not covered: apps and MicroPython itself.
       await fn(r);
     } catch (e: any) {
       tstatus(`<b class="bad">${esc(name)} failed:</b> ${esc(e?.message || e)}`);
+      if (opts.keep) await restart(r);   // it never got to run: nothing is left for Stop to end
     }
     if (!opts.keep) await restart(r);
   };
@@ -916,6 +917,7 @@ Not covered: apps and MicroPython itself.
     off();
     clearInterval(backTimer);
     clearInterval(logTimer);
+    clearInterval(jobTimer);
     stopFn?.();
     release?.();
     w3?.destroy();

@@ -64,8 +64,3 @@ export function colorScreen(css: string, canvas = document.createElement("canvas
   g.fillStyle = css; g.fillRect(0, 0, 240, 240);
   return canvas;
 }
-
-export const SCREENS = {
-  apps: ["/screens/hello.png", "/screens/demo.png", "/screens/buttons.png", "/screens/demo-2.png"],
-  wallet: ["/screens/wallet-home.png", "/screens/wallet-chart.png", "/screens/wallet-send.png", "/screens/wallet-signing.png", "/screens/wallet-receive.png", "/screens/clear-sign.png"],
-};

@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import { buildFirmware } from "./tools/fw.mjs";
 import { ITEMS } from "./src/shop/catalog";
 import { TITLES } from "./src/pages/titles";
-import { ATOMIC_ON } from "./src/shop/catalog";
 
 // The page paints the underwear and the loading bar from the first byte of HTML (index.html inlines
 // both). Everything else is fetched by the inline loader with byte-level progress, like the

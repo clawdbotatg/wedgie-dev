@@ -86,7 +86,7 @@ wedgie's own screen answered by a **real press** (a `press` request can't answer
 
 - **One job** (`{"type":"open","for":"Update firmware"}`; wedgie.py and the site send it for you): the
   same red **FULL CONTROL?** question as below (0.3.27+: a computer's own title never goes on a calm
-  screen that gives it the REPL); green (A) held 3 seconds says yes (0.3.87+; a press before that), red (Y) or a minute with no answer says no. Allow 65 s for the reply.
+  screen that gives it the REPL); green (A) held 3 seconds says yes (0.3.85+; a press before that), red (Y) or a minute with no answer says no. Allow 65 s for the reply.
   After a yes, hello says `"open": true` and Ctrl-C (0x03) works as usual until its app starts again.
 - **Full control** (`{"type":"open","full":true}`, `wedgie.py unlock`, or just pressing Ctrl-C, e.g.
   mpremote's): a white-on-red **FULL CONTROL?** question. After a yes the app stops and the screen says

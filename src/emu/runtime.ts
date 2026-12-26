@@ -259,12 +259,3 @@ export async function createDevice(opts: DeviceOpts): Promise<Device> {
     get frames() { return frames; },
   };
 }
-
-/** RGB565 big-endian frame -> RGBA. */
-export function frameToRGBA(frame: Uint8Array, out: Uint8ClampedArray) {
-  for (let i = 0, o = 0; i < FRAME_BYTES; i += 2, o += 4) {
-    const c = (frame[i] << 8) | frame[i + 1];
-    out[o] = (c >> 8) & 0xf8; out[o + 1] = (c >> 3) & 0xfc; out[o + 2] = (c << 3) & 0xf8; out[o + 3] = 255;
-  }
-  return out;
-}

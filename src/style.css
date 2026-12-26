@@ -26,7 +26,6 @@
 * { box-sizing: border-box; }
 html { background: #fefefe; scroll-behavior: smooth; touch-action: manipulation; }   /* fast taps (the order steppers) never double-tap zoom; pinch still zooms */
 html.ready { background: var(--paper); }
-html.noscroll { overflow: hidden; }
 body { margin: 0; font-family: var(--font); color: var(--ink); font-size: 17px; line-height: 1.55; font-weight: 500;
   -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 a { color: var(--mint-d); font-weight: 700; text-decoration-thickness: 2px; text-underline-offset: 3px; }
@@ -115,13 +114,7 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 22px; }
 .sec-head { max-width: 680px; margin-bottom: 30px; }
 .sec-head p { font-size: 19px; color: #474947; margin-top: 12px; }
 
-/* tray of plugged-in wedgies: a recessed shelf */
-.tray { background: var(--recess); box-shadow: var(--recess-shadow); border-radius: 34px; padding: 28px; min-height: 250px;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 24px; margin-bottom: 22px; }
-.tray .empty { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 26px; color: #555855; text-align: left; flex-wrap: wrap; }
-.tray .empty p { max-width: 360px; }
 .wedgie { display: block; width: 100%; height: auto; overflow: visible; }
-.wedgie.ghost { width: 220px; opacity: .55; filter: grayscale(1); }
 .lcd { font-family: var(--lcd); fill: #1a1b1a; }
 .lcd-big { font-size: 19px; letter-spacing: 1px; }
 .lcd-sub { font-size: 8px; fill: #6b6e6b; }
@@ -204,7 +197,6 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 22px; }
   body { font-size: 16px; }
   main, .top { padding-left: 16px; padding-right: 16px; }
   .card { padding: 20px; border-radius: 24px; }
-  .tray { padding: 18px; border-radius: 26px; }
   .btn { height: 52px; padding: 0 22px; font-size: 17px; }
   .top .tag { font-size: 18px; }
 }
@@ -233,24 +225,19 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 22px; }
 .wd-job[hidden] { display: none; }
 .wd-job p { margin: 0; }
 .name { border: 0; height: 44px; padding: 0 14px; font: 700 15px var(--font); color: var(--ink); width: 150px; outline: none; }
-.wedgie.remote .k { cursor: pointer; }
-.wedgie.remote .k:active .cap { filter: brightness(1.4); }
 .badge { display: inline-block; font-size: 12px; font-weight: 900; padding: 2px 9px; border-radius: 999px; color: #fff; background: var(--green-fill); margin-left: 4px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 -2px 0 rgba(0,0,0,.18); }
 .badge.grey { background: var(--grey-fill); }
 
 /* the virtual wedgie */
 .virtual { display: grid; grid-template-columns: .75fr 1.5fr; gap: 28px; align-items: center; margin-top: 8px; }
-.virtual-copy p { color: #474947; margin: 10px 0 18px; }
-.virtual-dev { width: 100%; }
 @media (max-width: 860px) { .virtual { grid-template-columns: 1fr; } }
 .w3d { display: block; outline: none; border-radius: 24px; touch-action: pan-y; }   /* swipes still scroll the page; taps on keys press them */
 .w3d:focus-visible { box-shadow: none; }
 
 .w3d-holder { width: 100%; }
-.assemble-art, .order-art { width: 100%; }
-.tray .empty-dev { width: min(440px, 100%); }
-@media (min-width: 861px) { .assemble-art, .order-art, .virtual-dev { margin: -20px -10px; } }
+.order-art { width: 100%; }
+@media (min-width: 861px) { .order-art { margin: -20px -10px; } }
 .w3d-holder, .w3d { max-width: 100%; }
 html, body { overflow-x: clip; }
 
@@ -578,8 +565,6 @@ body.test-mode .top, body.test-mode .foot { display: none; }
 
 /* ---- cartridges: grey Game Boy-style shells, the app's label on the front ---- */
 .carts h3 { margin-bottom: 4px; }
-.shelf-h { margin: 20px 0 12px; font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
-.shelf-h[hidden] { display: none; }
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 20px 18px; }
 .cart-slot { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
 .cart { -webkit-appearance: none; appearance: none; border: 0; padding: 0; background: none; font: inherit; cursor: pointer; display: block; width: 100%;
@@ -724,7 +709,6 @@ body.test-mode .top, body.test-mode .foot { display: none; }
 .safe-owner .addr-in { flex: 1; }
 /* /safe: an app connected over WalletConnect, and what it asks for */
 .wc-pair input { flex: 1; min-width: 0; }
-.wc-ask .sx-tok { width: 28px; height: 28px; font-size: 13px; margin-right: 6px; }
 
 /* /safe: a transaction ready to run, stuck to the bottom of the screen */
 .safe-dock { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 50; max-width: 720px; margin: 0 auto;

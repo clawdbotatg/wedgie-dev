@@ -81,7 +81,7 @@ list and the files as before. Commit, abort, error or timeout: it restarts into 
   can't test memory anyway, but the install-mode path itself is only tested on chip and board.)
 - A crash in install mode can't loop: the job file is deleted before the job starts.
 
-### Rule 3: ship compiled code (.mpy), never compile on the wedgie (fixes F3) — TO DO
+### Rule 3: ship compiled code (.mpy), never compile on the wedgie (fixes F3) — DONE (0.3.14)
 
 Compile every firmware and app `.py` to `.mpy` with mpy-cross at site build (`tools/fw.mjs`), pinned
 to the MicroPython the site flashes (1.29.0, mpy v6.3). The wedgie only loads bytecode: no parse tree,

@@ -53,15 +53,10 @@
 .wire-art .rn { font: 800 10px var(--font); fill: #6f7072; }
 .wire-art .wl { font: 900 14px var(--font); fill: var(--ink); }
 .wire-art .bd { stroke: #b9bbb9; stroke-width: 2.5; }
-.wire-art .bn { font: 900 13px var(--font); fill: #fff; }
 .wire-art .board { fill: #1c1d1e; }
-.wire-art .bt { font: 800 13px var(--font); fill: #e8e8e4; }
 .wire-art .chip { fill: #2e2f31; stroke: #e8e8e4; stroke-width: 2; }
 .wire-art .plug { fill: #f2f1ec; stroke: #9a9c99; stroke-width: 1.5; }
-.wire-art .sock { fill: #2e2f31; stroke: #6f7072; stroke-width: 1.5; }
 .wire-art .wire { fill: none; stroke: #8a8c89; stroke-width: 4; stroke-linecap: round; }
-.wire-art .wj { font: 900 15px var(--font); fill: var(--ink); }
-.wire-art .wt { font-weight: 700; fill: var(--muted); }
 
 .asm-trouble { margin-top: 34px; }
 .asm-trouble dl { margin: 18px 0 0; display: grid; gap: 14px; }

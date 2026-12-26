@@ -15,7 +15,8 @@ let ready: Promise<unknown> | null = null;
 async function db() {
   const sql = neon(env("SHOP_DATABASE_URL"));
   ready ||= sql`create table if not exists tg_members (chip text primary key, tg_id bigint not null, at timestamptz not null default now())`
-    .then(() => sql`alter table tg_members add column if not exists link text, add column if not exists link_until timestamptz`);
+    .then(() => sql`alter table tg_members add column if not exists link text, add column if not exists link_until timestamptz`)
+    .catch((e) => { ready = null; throw e; });
   await ready;
   return sql;
 }

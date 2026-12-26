@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 
-const PAGES = ["/", "/connect", "/safe", "/safe/8453/0xcf589969582dd70544978114c9e5521f61fbe8e5", "/order", "/orders", "/signin", "/virtual", "/sandbox", "/code", "/build",
+const PAGES = ["/", "/connect", "/safe", "/safe/base:0xcF589969582dD70544978114c9e5521F61fBe8E5", "/order", "/orders", "/signin", "/virtual", "/sandbox", "/code", "/build",
   "/assemble", "/assemble/3d", "/test", "/update", "/prepare", "/reset", "/debug", "/terms", "/privacy", "/pq", "/pqsafe", "/slhdsasafe", "/claim", "/clear"];
 const server = spawn("npx", ["vite", "preview", "--port", "4197", "--strictPort"], { stdio: "ignore" });
 const base = "http://localhost:4197";

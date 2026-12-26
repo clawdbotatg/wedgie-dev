@@ -3,6 +3,7 @@
 // below. A chain read (and a site for 0.3.61-0.3.66): {"type": "net", "rid", url | chain+method+params}, fetched
 // through wedgie.dev (api/net.ts, api/rpc.ts: Alchemy's key stays there), answered {"type": "net", "rid", data | error}.
 import type { Repl } from "./repl";
+import { b64 } from "./files";
 import { netAllows } from "../apps/appjson.mjs";
 
 const LINE = 5000;          // a wedgie reads a 6 KB line at most (wedgie.lines)
@@ -55,7 +56,6 @@ export async function answerNet(r: Repl, v: any, net: string[] | undefined, seen
 const RELAY = "wss://relay.wedgie.dev";
 const PART = 1000;          // site bytes per line. 3000 (4 KB lines) got lost on a wedgie running its app: the TLS stalled (10-25)
 const socks = new Map<number, { ws: WebSocket; held: Uint8Array<ArrayBuffer>[] }>();
-const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 /** One "tcp" line from the app. net: its wedgie.json "net". */

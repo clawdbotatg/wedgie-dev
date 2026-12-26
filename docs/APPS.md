@@ -30,7 +30,7 @@ history before commit 020765c.
   signed app without it and asks the person for an unsigned one (`firmware/chipask.py`).
 - **Review an app's `"net"` too:** the sites it may reach through its computer (firmware/net.py). The page
   and wedgie.py carry nothing else for it, so the list in the reviewed commit is the whole of its internet.
-  Its sites must have ECDSA certificates (0.3.67+: the wedgie checks them itself); try them on /virtual.
+  Its sites must have ECDSA or (0.3.69+) RSA certificates (0.3.67+: the wedgie checks them itself); try them on /virtual.
 
 ## Versions
 

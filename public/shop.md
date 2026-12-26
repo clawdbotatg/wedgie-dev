@@ -1,6 +1,6 @@
 ---
 name: wedgie-shop
-description: Buying a wedgie or a wedgie kit at wedgie.dev/order - what each one is and what's in the box, the price and why it moves (surge pricing that melts back to $67), shipping (US included, worldwide +$20), paying by card or USDC (its own deposit address on Base, Ethereum, Arbitrum or Optimism), privacy (the address is sealed in the browser), tracking, signing in, price alerts, terms and returns. Use for "how do I get a wedgie", "how much is a wedgie", "order a kit", "where's my wedgie order", "pay with USDC", "give someone a wedgie".
+description: Buying a wedgie or a wedgie kit at wedgie.dev/order - what each one is and what's in the box, the price and why it moves (surge pricing that melts back to $67), shipping (US included, worldwide +$25), paying by card or USDC (its own deposit address on Base, Ethereum, Arbitrum or Optimism), privacy (the address is sealed in the browser), tracking, signing in, price alerts, terms and returns. Use for "how do I get a wedgie", "how much is a wedgie", "order a kit", "where's my wedgie order", "pay with USDC", "give someone a wedgie".
 ---
 
 # Buy a wedgie

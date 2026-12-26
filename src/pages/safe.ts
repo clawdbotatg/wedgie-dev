@@ -2261,7 +2261,6 @@ export function safe(main: HTMLElement) {
     }
   }
 
-  /** Every owner's signature from Safe's API, packed; a browser wallet sends it (and pays the gas). */
   /**
    * The signed ones in a row from the Safe's nonce, the first ready one at each number. Only ones with every
    * signature in hand: an on-chain approval with no approveHash counts only when its owner sends the tx itself.

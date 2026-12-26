@@ -61,7 +61,6 @@ def cutout(src, dst, width):
     print(f"{dst} {rgba.size} {len(d)} bytes")
 
 
-cutout("sticker-wedgie-dev.jpg", "sticker-wedgie-dev.webp", 1100)
 cutout("sticker.jpg", "sticker.webp", 900)
 cutout("truck.jpg", "truck.webp", 1100)
 # the truck drives left on the site (toward the copy), so flip it

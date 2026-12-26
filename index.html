@@ -19,7 +19,7 @@ window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push
 plausible.init({ endpoint: "/p/e", transformRequest: function (r) {
   var u = new URL(r.u), q = new URLSearchParams();
   u.searchParams.forEach(function (v, k) { if (/^(utm_\w+|ref)$/.test(k)) q.set(k, v); });
-  var p = u.pathname.replace(/^\/(order|safe|connect)\/[^/]+/, "/$1/:id").replace(/^(\/safe\/:id)\/[^/]+/, "$1/:sub");
+  var p = u.pathname.replace(/^\/(order|safe|pqsafe13|pqsafe|slhdsasafe|connect)\/[^/]+/, "/$1/:id").replace(/^(\/(?:safe|pqsafe13|pqsafe|slhdsasafe)\/:id)\/[^/]+/, "$1/:sub");
   r.u = u.origin + p + (q.toString() ? "?" + q : "");
   return r;
 } });

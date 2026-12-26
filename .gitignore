@@ -13,4 +13,3 @@ __pycache__
 .env
 screenshots/
 tls/*.mpy
-tls/__pycache__/

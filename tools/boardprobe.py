@@ -2,8 +2,8 @@
 """A checked install on a REAL wedgie, the way the site sends it (src/serial/install.ts job(): hello,
 sums, the job, the person presses A, the signed list, sums, the files in 1024-byte chunks, commit, the
 restart), with wedgie.dev's own signed files. Reports free RAM (hello's ram) along the way. The last
-word on memory (CLAUDE.md landmine 13): the virtual chip (tools/chipprobe.mjs) comes close, this is it.
-    python3 tools/boardprobe.py battery [hello ...]     (pyserial; press A on the wedgie each time)
+word on memory (CLAUDE.md firmware rule 3): the virtual chip (tools/chipprobe.mjs) comes close, this is it.
+    python3 tools/boardprobe.py buttons [frog ...]     (pyserial; press A on the wedgie each time)
     --site https://wedgie.dev  --port /dev/ttyACM0"""
 import sys, json, time, base64, hashlib, urllib.request, argparse, glob
 import serial

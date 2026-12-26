@@ -24,7 +24,7 @@ const NATIVE: Record<number, string> = { 137: "POL", 43114: "AVAX", 56: "BNB", 1
 const ADDR = /^0x[0-9a-fA-F]{40}$/, HEX = /^0x[0-9a-fA-F]*$/;
 const TRANSFER = keccak256(toHex("Transfer(address,address,uint256)"));
 const USDC: Record<number, string> = { 1: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", 8453: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-  10: "0x0b2c639c533813f4aa9d7837caf62653d097ff85", 42161: "0xaf88d065e77c8cc2239327c5d4a5d2b2c9df5c4e" };
+  10: "0x0b2c639c533813f4aa9d7837caf62653d097ff85", 42161: "0xaf88d065e77c8cc2239327c5edb3a432268e5831" };
 const ETH_LOG = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";   // eth_simulateV1 traceTransfers: the coin's moves
 
 type Call = { to: string; value: string; data: string };

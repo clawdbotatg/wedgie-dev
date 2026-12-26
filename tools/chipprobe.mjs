@@ -1,4 +1,4 @@
-// Memory on a real RP2040 (CLAUDE.md landmine 13): the firmware runs on a virtual RP2040 (rp2040js, the
+// Memory on a real RP2040 (CLAUDE.md firmware rule 3): the firmware runs on a virtual RP2040 (rp2040js, the
 // very MicroPython build wedgie.dev flashes, its real ~230 KB heap: tools/rp2040/chip.mjs), and this
 // drives it the way the site does (src/serial/install.ts job(): hello, sums, the job, A pressed on its
 // buttons, the signed list, sums, the files in 1024-byte chunks, commit, the restart):

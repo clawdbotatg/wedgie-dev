@@ -1,6 +1,6 @@
-// The release gate: every check a firmware release must pass, side by side (~10 min). tools/sign.mjs runs
-// it and refuses to sign unless it passes, so nothing untested reaches wedgie.dev (Austin, 2026-10-03:
-// "no more memory errors"). What it covers (docs/PLAN-BOOT-MEMORY.md, the north star):
+// The release gate: every check a firmware release must pass, side by side (~13 min). tools/sign.mjs signs,
+// then says to run it (--gate-only) after the push: a FAIL means the release is live, patch it now (Austin, 10-27:
+// ship first, test after; 2026-10-03: "no more memory errors"). What it covers (docs/PLAN-BOOT-MEMORY.md, the north star):
 //   - nothing compiles on the wedgie at boot: every core file ships as .mpy (0.3.13 broke on a real
 //     board compiling slot.py at a fresh plug-in) and every .mpy matches its .py (tools/mpy.py --check)
 //   - a fresh plug-in with each app (the shelf's too) and with none (tools/bootprobe.mjs): no traceback, >= 16 KB free
@@ -52,7 +52,7 @@ const read = (n) => before ? git("show", `${before}:release/${n}`) : disk(n);
 const was = byApp(read("apps.txt")), now = byApp(appsText());
 const coreSame = !process.argv.includes("--all") && read("firmware.txt") && core(read("firmware.txt")) === core(releaseText(0));
 const changed = Object.keys(now).filter((m) => now[m] !== was[m]);
-const want = (name) => !coreSame || ["test_job", "test_cli", "test_netswap", "test_chipcheck", "test_release", "test_memory", "test_style", "test_docs", "test_pqaddr", "mpy --check"].includes(name)
+const want = (name) => !coreSame || ["test_job", "test_cli", "test_netswap", "test_chipcheck", "test_uf2", "test_release", "test_memory", "test_style", "test_docs", "test_pqaddr", "mpy --check"].includes(name)
   || (/^(safechip|test_safekey)/.test(name) && changed.includes("safe"))
   || (/^chip: /.test(name) && changed.some((m) => m === "buttons" || m === "hello"))
   || changed.some((m) => name === `fresh plug-in: ${m}`);

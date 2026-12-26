@@ -25,7 +25,7 @@ import { waitBack, withRepl, type Wedgie } from "./wedgies";
 import { traceNote } from "./repl";
 import { cmpVersion } from "../apps/appjson.mjs";
 import { verText } from "../apps/version";
-import { busy, progress, writeFile } from "./files";
+import { b64, busy, progress, writeFile } from "./files";
 
 /** url: where to fetch it, when it isn't /fw/<name> (an app from a repo someone added). */
 export type FileInfo = { name: string; size: number; sha256: string; url?: string };
@@ -57,11 +57,6 @@ export async function cartV(hashes: (string | null)[]) {
 }
 
 const hex = (d: ArrayBuffer) => [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
-const b64 = (u8: Uint8Array) => {
-  let s = "";
-  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
-  return btoa(s);
-};
 
 type Have = { hashes: Record<string, string | null>; files: string[]; apps: any[] };
 const HASHES = (names: string[]) => `import os, json, hashlib, binascii

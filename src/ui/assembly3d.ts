@@ -149,7 +149,7 @@ export async function mountAssembly3D(el: HTMLElement): Promise<Assembly3D> {
   }
 
   // ---- progress -> pose -------------------------------------------------------------------------------
-  let p = 0, shown = -1;
+  let p = 0;
   const cur = { x: 0, y: 0 };
   function pose() {
     const s1 = ease(p / 0.25), s2 = ease((p - 0.25) / 0.25), s3 = ease((p - 0.5) / 0.22), s4 = clamp((p - 0.75) / 0.2);
@@ -186,7 +186,6 @@ export async function mountAssembly3D(el: HTMLElement): Promise<Assembly3D> {
     camera.position.set(0, -24, Math.max(118, fit));
     camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
-    shown = -1;
   };
   resize();
   const ro = new ResizeObserver(resize);
@@ -210,7 +209,7 @@ export async function mountAssembly3D(el: HTMLElement): Promise<Assembly3D> {
   loop();
 
   return {
-    setProgress(v) { p = clamp(v); if (p !== shown) shown = p; },
+    setProgress(v) { p = clamp(v); },
     destroy() { dead = true; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener("pointermove", onMove); renderer.dispose(); pmrem.dispose(); cv.remove(); lblWires.remove(); lblChip.remove(); },
   };
 }

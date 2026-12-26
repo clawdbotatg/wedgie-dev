@@ -6,10 +6,9 @@
 // No IP kept: ipOf (a hash) only for PER_HOUR, wiped after a day. Their email, if they gave one, goes in the mail, never the table.
 // Never log a body here.
 import { db as shopDb, json, oops, env, ipOf, crossSite } from "./_shop.js";
-import { send } from "./_mail.js";
+import { send, EMAIL } from "./_mail.js";
 
 const REPORT_DAYS = 90, PER_HOUR = 6, MAIL_PER_DAY = 50, KEEP_PER_DAY = 100, MAX = 60_000, NOTE_MAX = 4000;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 let ready: Promise<unknown> | null = null;
 async function db() {

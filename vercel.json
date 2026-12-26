@@ -270,7 +270,7 @@
     },
     {
       "source": "/atomic",
-      "destination": "/atomic.html"
+      "destination": "/index.html"
     },
     {
       "source": "/code",

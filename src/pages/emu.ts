@@ -113,7 +113,7 @@ export function emu(main: HTMLElement) {
         Object.assign(st, { id: m.id, speed: m.speed, usb: m.usb, owner: m.owner });
         status();
         if (m.bare && m.usb) setup();
-      } else if (m.t === "error") $("emu-status").textContent = "Broke: " + m.error;
+      } else if (m.t === "error") { note = "Broke: " + m.error; status(); }
     };
     worker.postMessage({ t: "boot" });
 
@@ -158,7 +158,7 @@ export function emu(main: HTMLElement) {
     });
 
     $("emu-power").onclick = () => worker.postMessage({ t: "power" });
-    $("emu-shot").onclick = () => shoot().catch((e) => { $("emu-status").textContent = "Screenshot didn't save: " + (e?.message || e); });
+    $("emu-shot").onclick = () => shoot().catch((e) => { note = "Screenshot didn't save: " + (e?.message || e); status(); });
     $("emu-wipe").onclick = () => {
       if (!confirm("Wipe its flash? Apps and saves go, the firmware goes back to new. Its ID and its chip's keys stay, like a real one.")) return;
       worker.postMessage({ t: "wipe" });

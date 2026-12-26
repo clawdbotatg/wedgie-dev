@@ -1,6 +1,6 @@
 # Plan: 🤖 checked descriptors on the wedgie
 
-Status 2026-10-24: plan only. The review and signing live in
+Status: built (`wire/review.py`, `safe_review` in Safe Signer; wedgie.dev/clear/review). Written 2026-10-24 as a plan. The review and signing live in
 [clawdbotatg/clear-review](https://github.com/clawdbotatg/clear-review). This is the wedgie side.
 
 ## Today

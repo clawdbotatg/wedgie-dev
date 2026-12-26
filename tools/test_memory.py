@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The RP2040's heap rules (CLAUDE.md landmine 13, firmware/wedgie.py Lines). It has ~75 KB once the
+"""The RP2040's heap rules (CLAUDE.md firmware rule 3, firmware/wedgie.py Lines). It has ~75 KB once the
 framebuffer is taken, and MicroPython never moves a block: memory gets chopped into pieces, and then a
 1.3 KB string has nowhere to go. 0.3.6 and 0.3.11 both died of it on a real board ("memory allocation
 failed") while the emulator, with twice the heap, passed. So, in every firmware file:

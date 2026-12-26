@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The style guide, enforced (docs/STYLE.md; CLAUDE.md landmines 10-11). Fails when:
+"""The style guide, enforced (docs/STYLE.md; CLAUDE.md firmware rule 8). Fails when:
  firmware
  - a file but ui.py re-types a palette color (color(r, g, b) with ui.py's values);
  - a file but loader.py loads bar.bin (the one progress bar);

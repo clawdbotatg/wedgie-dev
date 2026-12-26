@@ -23,8 +23,8 @@ import type { Curve } from "./pqaddr";
 type Variant = {
   /** The route, the saved lists' names (each route has its own: another key, other Safes). */
   base: string; ns: string; mem: string;
-  /** The app on the wedgie: its module, its name, the first version that signs with this key. */
-  app: string; name: string; minApp: number;
+  /** The app on the wedgie: its module, its name. */
+  app: string; name: string;
   /** The key: what the app calls its scheme, the public key's hex, the signature's bytes. */
   scheme: string; pk: RegExp; sig: number;
   /** Where the key's contracts and Safes are. */
@@ -51,7 +51,7 @@ type Variant = {
   verify(pk: string, signed: string, sig: Uint8Array): Promise<boolean>;
 };
 const V14: Variant = {     // wedgie.dev/pqsafe: leanSPHINCS, the Ethereum Foundation's. The default
-  base: "/pqsafe", ns: "wedgie.pqsafe", mem: "wedgie.pqsafes", app: "pqsafe", name: "PQ Safe Signer", minApp: 14,
+  base: "/pqsafe", ns: "wedgie.pqsafe", mem: "wedgie.pqsafes", app: "pqsafe", name: "PQ Safe Signer",
   scheme: "leansphincs", pk: /^[0-9a-f]{72}$/, sig: 5646, addr: A14,
   makeBoth: "make(uint256,uint256,bytes18,bytes18,uint256)", ensure: "ensure(uint256,uint256,bytes18,bytes18)", makePlain: "makePlain(bytes18,bytes18,uint256)",
   lineData: 200,     // 200 (was 1400): a long line needs one piece of the wedgie's heap that size, and after a signing it had none (tools/pqreal.mjs, 12-09)
@@ -62,7 +62,7 @@ const V14: Variant = {     // wedgie.dev/pqsafe: leanSPHINCS, the Ethereum Found
 const V13: Variant = {     // wedgie.dev/pqsafe13: version 13's keys and Safes (leanSphincs-f, nconsigny/SPHINCS-, LeanSafeFactory),
   // kept so their money can be moved out (Austin, 12-10). It installs nothing and makes no new key or Safe. The
   // wedgie must still run version 13 of the app.
-  base: "/pqsafe13", ns: "wedgie.pqsafe13", mem: "wedgie.pqsafes13", app: "pqsafe", name: "PQ Safe Signer", minApp: 14,
+  base: "/pqsafe13", ns: "wedgie.pqsafe13", mem: "wedgie.pqsafes13", app: "pqsafe", name: "PQ Safe Signer",
   scheme: "leansphincs-f", pk: /^[0-9a-f]{64}$/, sig: 4660, addr: A13,
   makeBoth: "make(uint256,uint256,bytes16,bytes16,uint256)", ensure: "ensure(uint256,uint256,bytes16,bytes16)", makePlain: "makePlain(bytes16,bytes16,uint256)",
   lineData: 1400, good: 20000, makes: false, bothOnly: false, onWedgie: false, takes: "7 minutes",
@@ -71,7 +71,7 @@ const V13: Variant = {     // wedgie.dev/pqsafe13: version 13's keys and Safes (
 const VSLH: Variant = {    // wedgie.dev/slhdsasafe: SLH-DSA-SHA2-128f, the NIST standard (FIPS 205). SLH-DSA Safe Signer
   // (clawdbotatg/wedgie-slhdsasafe). The key is PQ Safe Signer 12's (the same labels), so its Safes are found here.
   // Every Safe needs both keys (Austin, 12-10).
-  base: "/slhdsasafe", ns: "wedgie.slhdsasafe", mem: "wedgie.slhdsasafes", app: "slhdsasafe", name: "SLH-DSA Safe Signer", minApp: 1,
+  base: "/slhdsasafe", ns: "wedgie.slhdsasafe", mem: "wedgie.slhdsasafes", app: "slhdsasafe", name: "SLH-DSA Safe Signer",
   scheme: "slh-dsa-sha2-128f", pk: /^[0-9a-f]{64}$/, sig: 17088, addr: ASLH,
   makeBoth: "make(uint256,uint256,bytes16,bytes16,bool,uint256)", ensure: "ensure(uint256,uint256,bytes16,bytes16,bool)", makePlain: "",
   olderOwner: (pk) => ASLH.ownerAt(pk, true), olderSafe: (pk) => ASLH.safeAt(pk, 0n, true),
@@ -94,8 +94,6 @@ export type { Curve } from "./pqaddr";
 export const PQ_IDS = [1, 8453];
 export const APP = V.app;
 const SIG = V.sig;
-/** The app version that signs with it. An older one has another kind of key: update it. */
-export const MIN_APP = V.minApp;
 /** The most call data the app takes (bytes), and the most a pq_sign line carries itself: more goes ahead in pieces. */
 const MAX_DATA = 8000, LINE_DATA = V.lineData;
 

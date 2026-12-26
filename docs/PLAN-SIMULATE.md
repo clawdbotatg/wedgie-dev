@@ -1,7 +1,7 @@
 # Signed simulation: a clean swap screen the computer can't fake
 
 Status 2026-10-25: the simulator is its own repo, [clear-sim](https://github.com/clawdbotatg/clear-sim), live at
-https://sim.wedgie.dev (Vercel project `clear-sim`, BuidlGuidl team). The screen is a prototype (not in Safe Signer yet).
+https://sim.wedgie.dev (Vercel project `clear-sim`, BuidlGuidl team). The screen shipped in Safe Signer 34 (10-27, `safe_sim.mpy`); the many-simulators part below is not built.
 Shots: wedgie.dev/clear/sim/1inch-v3-akita.png, wedgie.dev/clear/sim/1inch-v6-reverts.png.
 
 ## Why

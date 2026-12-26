@@ -428,8 +428,7 @@ export function format(main: HTMLElement) {
       tested.add(bad.key);
       go = false;
       reset();
-      const noMp = false;
-      status("Can't talk to it", noMp ? "Something other than MicroPython is on it. Unplug it, hold BOOTSEL, plug it back in." : bad.error || "", "bad");
+      status("Can't talk to it", bad.error || "", "bad");
       buttons(`<button class="btn btn-green" id="t-retry">Try again</button>`);
       $("t-retry").onclick = () => { tested.delete(bad.key); W.reidentify(bad); };
       return;

@@ -17,7 +17,7 @@ that attacks. The rule: the site's exact answer or a tls.Error, nothing else. Al
 - **Certificates refused:** unknown CA; self-signed; a root's name with another key; another site's
   certificate; wildcards one level off; a longer host; **a leaf used as a CA to sign one for our host**; an
   intermediate with no basicConstraints or without keyCertSign; email-only and code-signing-only certificates;
-  a leaf that can't sign; a bad CertificateVerify; RSA; TLS 1.2.
+  a leaf that can't sign; a bad CertificateVerify; RSA (before 0.3.69); TLS 1.2.
 - **Taken:** P-384 root to P-256 intermediate; a leaf straight from a root; a P-384 leaf key; 6 KB over several
   records; chunked; no length but a close_notify.
 - **The computer attacks, 0 changed answers:** one bit flipped at 588 places from the site and 134 from the
@@ -37,7 +37,7 @@ RAM: a fetch needs ~34 KB free (11 KB is tls.mpy's code, 4 KB the record buffer,
 `tls` from sys.modules after and it's 0. Below ~45 KB free, garbage collection slows the emulated chip enough
 that Coinbase hangs up (it closes ~12 s after connecting); a real chip runs ~5x faster than the emulator.
 
-Roots: Mozilla's (certifi), ECC only: 38, 4 KB, read one at a time. Not checked: certificate dates (no clock),
+Roots: Mozilla's (certifi), 117, 41 KB (ECC only before 0.3.69: 38, 4 KB), read one at a time. Not checked: certificate dates (no clock),
 revocation, name constraints, path lengths.
 
 ## Run
