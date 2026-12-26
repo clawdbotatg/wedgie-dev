@@ -304,7 +304,7 @@ wedgie's own screen answered by a **real press** (a `press` request can't answer
 
 - **One job** (`{"type":"open","for":"Update firmware"}`; wedgie.py and the site send it for you): the
   same red **FULL CONTROL?** question as below (0.3.27+: a computer's own title never goes on a calm
-  screen that gives it the REPL); green (A) held 3 seconds says yes (0.3.87+; a press before that), red (Y) or a minute with no answer says no. Allow 65 s for the reply.
+  screen that gives it the REPL); green (A) held 3 seconds says yes (0.3.85+; a press before that), red (Y) or a minute with no answer says no. Allow 65 s for the reply.
   After a yes, hello says `"open": true` and Ctrl-C (0x03) works as usual until its app starts again.
 - **Full control** (`{"type":"open","full":true}`, `wedgie.py unlock`, or just pressing Ctrl-C, e.g.
   mpremote's): a white-on-red **FULL CONTROL?** question. After a yes the app stops and the screen says
@@ -881,7 +881,7 @@ Part of the wedgie skills. Index: https://wedgie.dev/skill.md
 | A computer can't wear you down | A **no** to FULL CONTROL holds until unplugged: every later ask is refused without asking |
 | Firmware and shelf apps are wedgie.dev's | Signed lists, checked on the wedgie **while the question is up**: a green check (signed) or a red warning (a yes changes nothing). Yes stays grey until the check ends |
 | An old release can't be replayed | A signed list older than the last one it installed is refused (`@serial`) |
-| Update and Install never ask for FULL CONTROL | They send only the checked question. No answer is an error, never Ctrl-C. (`wedgie.py update --dev`, a build of your own, does ask it) |
+| Update and Install never ask for FULL CONTROL | They send only the checked question. No answer is an error, never Ctrl-C. (An app you added from a GitHub repo and `wedgie.py update --dev`, a build of your own, do ask it: they aren't signed) |
 | A job does one thing | "Update firmware" writes only firmware; "Install X" writes only X and removes only the app it replaces (the question names it); anything more is refused |
 | Release keys can't be copied | Two keys, either signs: one in a Mac's Secure Enclave (Touch ID), one on a YubiKey (PIN + touch). No key file exists |
 | Keys never leave the chip | Made inside the Trust M / ATECC608. Not to the computer, not to wedgie.dev |
@@ -1164,7 +1164,7 @@ Part of the wedgie skills. Index: https://wedgie.dev/skill.md. Or build one your
 
 You are writing a game or app for a **wedgie**: a Raspberry Pi Pico (RP2040 or RP2350) under a
 240x240 color screen, with a 5-way joystick on the left and four buttons A B X Y down the right. It
-runs MicroPython plus the wedgie firmware (current: 0.3.68), which boots straight into one app. You
+runs MicroPython plus the wedgie firmware (current: 0.3.92), which boots straight into one app. You
 write that app.
 
 What you hand back is a **folder** (later a GitHub repo) with a `wedgie.json` at its top and the app's
